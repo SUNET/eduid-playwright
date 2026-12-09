@@ -184,6 +184,10 @@ export const texts = {
       extraSecurityHeading: 'Återställ lösenord: Verifieringsmetod',
     },
     notFound: { heading: 'Sidan kan inte hittas', link: 'Gå till eduID' },
+    browserSupport: {
+      unsupported: 'Din nuvarande webbläsare kanske inte fungerar väl med eduID.',
+      noKeySupport: 'Säkerhetsnycklar och passkeys stöds inte av denna webbläsare.',
+    },
     help: {
       heading: 'Hjälpavsnitt och kontaktuppgifter',
       footerLink: 'Hjälp',
@@ -417,6 +421,10 @@ export const texts = {
       userNotFound: 'User not found. Please try again.',
     },
     notFound: { heading: 'Page not found', link: 'Go to eduID' },
+    browserSupport: {
+      unsupported: 'Your browser may not work well with eduID.',
+      noKeySupport: 'Security keys and passkeys are not supported by this browser.',
+    },
     help: {
       heading: 'Help and contact',
       footerLink: 'Help',

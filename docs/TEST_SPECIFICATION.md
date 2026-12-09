@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | TEST_SPECIFICATION.md |
-| Version | 1.12, 2026-10-27 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it) |
+| Version | 1.13, 2026-11-26 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration) |
 | System under test | eduID web front end and back end on **dev.eduid.se** (staging), front-end build `index.staging.js?15111f1a2c06cc09fd32` |
 | Test code | `tests/*.spec.ts` |
 | Related | [TEST_PROTOCOL.md](TEST_PROTOCOL.md) (results); the Java suite is in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests) |
@@ -23,6 +23,7 @@ The goal is to verify, end to end and automatically, that an eduID user can crea
 * Account settings: e-mail addresses, language, password change, delete account
 * Reset password
 * Help pages
+* The browser support notice (missing browser features or WebAuthn)
 * Swedish and English UI
 * WCAG 2.1 AA (automated part)
 * Basic web security: access control, session handling, cookies, headers, output encoding, test back-doors
@@ -352,14 +353,14 @@ Not covered: the e-mail list, because the add-e-mail form only accepts valid add
 
 ### 5.15 Browser support notice (`browser-support.spec.ts`, Chromium)
 
-The app shows a notice in its notification bar when the browser lacks features it needs (`BrowserSupportCheck` in eduid-front). Current browsers have every feature, so the tests remove them before the app starts (`addInitScript`). This shows that the check reacts to a missing feature, not that a real old browser lacks it. The tests run with an English browser locale: the Swedish text exists only after Transifex has translated it. String.replaceAll is not tested: a library in the bundle calls it while the app starts, so without it nothing renders.
+The app shows a notice in its notification bar when the browser lacks features it needs (`BrowserSupportCheck` in eduid-front). Current browsers have every feature, so the tests remove them before the app starts (`addInitScript`). This shows that the check reacts to a missing feature, not that a real old browser lacks it. The tests use the project's Swedish locale (the anonymous start page follows the browser language) and the texts in `src/i18n.ts`; browser-support-004 also runs in English. String.replaceAll is not tested: a library in the bundle calls it while the app starts, so without it nothing renders.
 
 | ID | Title | P | Steps | Expected |
 |---|---|---|---|---|
 | browser-support-001 | A browser with every feature gets no notice | 2 | Open `/` | No notification bar |
-| browser-support-002 (×4) | A missing feature shows the browser notice | 2 | Remove CSS nesting, `:has()`, `Array.at` or `Intl.DisplayNames`, open `/` | "Your browser may not work well with eduID", without the security key text |
-| browser-support-003 | Missing WebAuthn shows only the security key notice | 2 | Remove `PublicKeyCredential`, open `/` | "Security keys and passkeys are not supported by this browser", without the browser text |
-| browser-support-004 | Both in one notice | 3 | Remove `Array.at` and `PublicKeyCredential` | One notice with both texts |
+| browser-support-002 (×4) | A missing feature shows the browser notice | 2 | Remove CSS nesting, `:has()`, `Array.at` or `Intl.DisplayNames`, open `/` | "Din nuvarande webbläsare kanske inte fungerar väl med eduID.", without the security key text |
+| browser-support-003 | Missing WebAuthn shows only the security key notice | 2 | Remove `PublicKeyCredential`, open `/` | "Säkerhetsnycklar och passkeys stöds inte av denna webbläsare.", without the browser text |
+| browser-support-004 (sv, en) | Both in one notice | 3 | Remove `Array.at` and `PublicKeyCredential`, with a Swedish and an English browser | One notice with both texts, in the browser's language |
 | browser-support-005 | Shown once per session, can be closed | 3 | Remove `Array.at`, close the notice, reload | Closed notice gone; after the reload no notice (kept in `sessionStorage`) |
 
 ## 6. Traceability: Java suite → Playwright
