@@ -46,6 +46,15 @@ const KNOWN_ISSUES: Record<string, string> = {
     'DEF-12 e-mail remove buttons have no name',
   'security:color-contrast:#security-webauthn-button': 'DEF-10 non-modal dialog: the page under the overlay stays active',
   'identity:color-contrast:button[aria-label="Proceed with letter proofing"]': 'DEF-10 non-modal dialog: the page under the overlay stays active',
+  'account:color-contrast:label[for="English"] > span': 'DEF-18 unselected option of a two-option toggle (language)',
+  'account:color-contrast:label[for="Svenska"] > span': 'DEF-18 unselected option of a two-option toggle (language)',
+  // accessibility-028 opens the phone menu on top of the Account page and names that scan "start@mobile-menu".
+  'start:color-contrast:label[for="English"] > span': 'DEF-18 the language toggle of the Account page, under the open phone menu',
+  'start:color-contrast:label[for="Svenska"] > span': 'DEF-18 the language toggle of the Account page, under the open phone menu',
+  'chpass:color-contrast:label[for="custom-pw"] > span': 'DEF-18 unselected option of a two-option toggle (password choice)',
+  'chpass:color-contrast:label[for="suggested-pw"] > span': 'DEF-18 unselected option of a two-option toggle (password choice)',
+  'reset-password:color-contrast:label[for="custom-pw"] > span': 'DEF-18 unselected option of a two-option toggle (password choice)',
+  'reset-password:color-contrast:label[for="suggested-pw"] > span': 'DEF-18 unselected option of a two-option toggle (password choice)',
 };
 
 function isKnown(base: string, rule: string, target: string): boolean {
