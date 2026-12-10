@@ -15,7 +15,10 @@ import { startOtherDeviceAnonymous } from '../src/helpers/flows';
 const SECTIONS: Section[] = ['start', 'identity', 'security', 'account'];
 
 async function expectNoHorizontalScroll(page: Page, what: string): Promise<void> {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  // Compare with the device width, not window.innerWidth: mobile Chromium widens its layout viewport to fit
+  // content that is too wide, so innerWidth grows with the overflow and the check would always pass on the Pixel.
+  const width = page.viewportSize()!.width;
+  const overflow = await page.evaluate((w) => document.documentElement.scrollWidth - w, width);
   expect(overflow, `horizontal overflow on ${what} (px)`).toBeLessThanOrEqual(1);
 }
 
@@ -208,6 +211,20 @@ test.describe('Mobile navigation @mobile @mobile-only', () => {
   });
 });
 
+/**
+ * The phone's confirmation page shows device 1's IP address, as the server sees it (`device1_info.addr` in the
+ * use_other_2 answer). Replace it with a documentation address (RFC 5737 / RFC 3849), so the layout does not depend
+ * on the tester's network: a long IPv6 address does not wrap (DEF-19).
+ */
+async function showDevice1Address(page: Page, addr: string): Promise<void> {
+  await page.route('**/services/idp/use_other_2', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (body.payload?.device1_info) body.payload.device1_info.addr = addr;
+    await route.fulfill({ response, json: body });
+  });
+}
+
 test.describe('Phone as the "other device" @mobile @mobile-only', () => {
   test('mobile-014 the phone scans the QR code, logs in, and its code finishes the login on the computer', async ({ page, app, browser, sharedAccount }) => {
     // Device 1 is a desktop browser; the test's own page is the phone.
@@ -215,6 +232,7 @@ test.describe('Phone as the "other device" @mobile @mobile-only', () => {
     await startOtherDeviceAnonymous(computer.app);
     const url = await computer.app.otherDevice.qrTarget();
 
+    await showDevice1Address(page, '192.0.2.10'); // an IPv6 address would overflow (DEF-19, mobile-016)
     await page.goto(url);
     await expect(app.otherDevice.proceed).toBeInViewport();
     await expectNoHorizontalScroll(page, 'other device: confirmation');
@@ -230,6 +248,26 @@ test.describe('Phone as the "other device" @mobile @mobile-only', () => {
     await enterSixDigitCode(computer.page, code);
     await expect(computer.page).toHaveURL(/\/start/, { timeout: 30_000 });
     await computer.context.close();
+  });
+
+});
+
+test.describe('Phone as the "other device", narrow screen @mobile @mobile-only', () => {
+  // 320 px is the WCAG 1.4.10 reflow width (as in mobile-008). The overflow was first seen on the iPhone 14 (390 px).
+  test.use({ viewport: { width: 320, height: 640 } });
+
+  test('mobile-016 a long IPv6 address of the other device fits a 320 px wide phone [known defect DEF-19]', async ({ page, app, browser }) => {
+    test.fail(true, 'DEF-19: the IP address cell does not wrap, so an IPv6 address widens the page');
+    const computer = await freshBrowser(browser, { viewport: { width: 1280, height: 900 } });
+    await startOtherDeviceAnonymous(computer.app);
+    const url = await computer.app.otherDevice.qrTarget();
+
+    await showDevice1Address(page, '2001:db8:85a3:8d3:1319:8a2e:370:7348');
+    await page.goto(url);
+    await expect(page.getByText('2001:db8:85a3:8d3:1319:8a2e:370:7348')).toBeVisible();
+    await expect(app.otherDevice.proceed).toBeInViewport();
+    await computer.context.close();
+    await expectNoHorizontalScroll(page, 'other device: confirmation with an IPv6 address');
   });
 });
 

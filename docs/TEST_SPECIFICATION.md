@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | TEST_SPECIFICATION.md |
-| Version | 1.13, 2026-11-26 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration) |
+| Version | 1.14, 2026-12-10 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width) |
 | System under test | eduID web front end and back end on **dev.eduid.se** (staging), front-end build `index.staging.js?15111f1a2c06cc09fd32` |
 | Test code | `tests/*.spec.ts` |
 | Related | [TEST_PROTOCOL.md](TEST_PROTOCOL.md) (results); the Java suite is in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests) |
@@ -319,8 +319,9 @@ Both phone projects run every test tagged `@mobile` and every `@smoke` flow (reg
 | mobile-011 | Name fields' autofill purpose (WCAG 1.3.5) | 2 | `autocomplete="given-name"`/`"family-name"`. **Fails: DEF-13** |
 | mobile-012 | Mobile menu | 2 | Collapsed menu reaches every section and can log out |
 | mobile-013 | Menu button semantics (4.1.2) | 2 | Has a name; `aria-expanded` false → true → false; the menu closes after a choice (uses `tap()`) |
-| mobile-014 | Phone as "other device" | 1 | The phone opens the QR target from a desktop browser, logs in and shows the code (reachable by scrolling); the code logs in the desktop |
+| mobile-014 | Phone as "other device" | 1 | The phone opens the QR target from a desktop browser, logs in and shows the code (reachable by scrolling); the code logs in the desktop. Device 1's address is shown as the documentation address `192.0.2.10`, so the layout does not depend on the tester's network (see mobile-016) |
 | mobile-015 | Tablet portrait | 2 | Start and the four logged-in pages fit; the menu reaches every section |
+| mobile-016 | Long IPv6 address on the "other device" page | 3 | At 320 px, with device 1's address replaced by the documentation address `2001:db8:85a3:8d3:1319:8a2e:370:7348`, the confirmation page has no horizontal scroll. **Fails: DEF-19** |
 
 Not covered: real devices and real mobile browsers (Chrome on Android, Safari on iOS run as emulation of viewport, touch and user agent in desktop engines), native apps, OS-level text size, screen readers (TalkBack/VoiceOver), slow mobile networks, and the copy-to-clipboard buttons.
 
@@ -533,6 +534,7 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | mobile-013 | NEW-43 | — |
 | mobile-014 | NEW-44 | — |
 | mobile-015 | NEW-45 | — |
+| mobile-016 | NEW-56 | — |
 | other-device-001 | TC_61 | TC_61 |
 | other-device-002 | TC_62 | TC_62 |
 | other-device-003 | TC_60 | TC_60 |
