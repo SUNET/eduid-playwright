@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | TEST_SPECIFICATION.md |
-| Version | 1.14, 2026-12-10 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately) |
+| Version | 1.14, 2026-12-10 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008) |
 | System under test | eduID web front end and back end on **dev.eduid.se** (staging), front-end build `index.staging.js?15111f1a2c06cc09fd32` |
 | Test code | `tests/*.spec.ts` |
 | Related | [TEST_PROTOCOL.md](TEST_PROTOCOL.md) (results); the Java suite is in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests) |
@@ -331,6 +331,14 @@ Each test uses its own throw-away account: the limits lock real accounts on dev,
 
 | ID | Title | P | Steps | Expected |
 |---|---|---|---|---|
+| api-001 | NEW-57 | — |
+| api-002 | NEW-58 | — |
+| api-003 | NEW-59 | — |
+| api-004 | NEW-60 | — |
+| api-005 | NEW-61 | — |
+| api-006 | NEW-62 | — |
+| api-007 | NEW-63 | — |
+| api-008 | NEW-64 | — |
 | brute-force-001 | Wrong e-mail codes in registration | 1 | Registration → three wrong six-digit codes | Codes 1–2: "E-postverifieringen misslyckades…"; code 3: "För många ogiltiga verifieringsförsök…", and the registration starts over at the method choice |
 | brute-force-002 | Wrong reset codes | 1 | Reset password → four wrong codes; then start a reset in a fresh browser; then log in | Codes 1–3: "Det gick inte att fortsätta…"; code 4: page "För många försök", no code boxes. The fresh browser gets the same lock (the lock belongs to the account). Login with the old password still works |
 | brute-force-003 | Wrong CAPTCHA | 2 | Registration → wrong CAPTCHA answer | Error message, and a **new** CAPTCHA image |
@@ -363,6 +371,23 @@ The app shows a notice in its notification bar when the browser lacks features i
 | browser-support-003 | Missing WebAuthn shows only the security key notice | 2 | Remove `PublicKeyCredential`, open `/` | "Säkerhetsnycklar och passkeys stöds inte av denna webbläsare.", without the browser text |
 | browser-support-004 (sv, en) | Both in one notice | 3 | Remove `Array.at` and `PublicKeyCredential`, with a Swedish and an English browser | One notice with both texts, in the browser's language |
 | browser-support-005 | Shown once per session, can be closed | 3 | Remove `Array.at`, close the notice, reload | Closed notice gone; after the reload no notice (kept in `sessionStorage`) |
+
+### 5.16 Backend API (`api.spec.ts`, Chromium, `@security`)
+
+The dashboard backend is called directly with Playwright's `request`, using the service URLs from the app's own `/services/jsconfig/config`. A page that hides a button says nothing about whether the server would accept the request. A refused change tries to switch the language to English; the test checks afterwards that it is still Swedish.
+
+| ID | Title | P | Steps | Expected |
+|---|---|---|---|---|
+| api-001 | Account endpoints need a session | 1 | Without logging in: GET `personal-data/all-user-data`, `personal-data/user`, `security/credentials`, `letter-proofing/proofing`; POST `personal-data/user/language` | 401 "Authentication required" for each |
+| api-002 | Wrong CSRF token | 1 | Logged in: POST `user/language` with a made-up `csrf_token`; then with the session's own token | First: refused, "CSRF failed to validate", language unchanged. Second: saved (control) |
+| api-003 | No CSRF token | 1 | POST `user/language` without `csrf_token` | Refused, "Missing data for required field.", language unchanged |
+| api-004 | Token from another session | 1 | Log the same user in in a second browser, take its token, use it in the first session | Refused, "CSRF failed to validate", language unchanged |
+| api-005 | No `X-Requested-With` header | 2 | POST with a valid token but without the header the app sends | Refused, "CSRF missing custom X-Requested-With header", language unchanged |
+| api-006 | CORS | 1 | Preflight (`OPTIONS`) for `user/language` from the app's origin and from `https://evil.example` | Own origin: allowed with credentials. Foreign origin: no `Access-Control-Allow-Origin` |
+| api-007 | No GET on a changing endpoint | 3 | GET `user/language` | 405 |
+| api-008 | Logout ends the API session | 1 | Save the cookies, log out, call `all-user-data` with the saved cookies | 401 "Authentication required" (dashboard-006 checks the same for the pages) |
+
+Not covered: endpoints of other services (signup, idp, reset password, the proofing services), rate limits on the API, and checks of the `Origin` header (OBS-24).
 
 ## 6. Traceability: Java suite → Playwright
 
