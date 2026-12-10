@@ -15,7 +15,6 @@ export class PasswordForm {
   get customInput() { return this.page.locator('#custom'); }
   get repeatCustom() { return this.page.locator('#repeat'); }
   get saveCustom() { return this.page.locator('#chpass-button'); }
-  get mismatchError() { return this.page.locator('#repeat-wrapper').getByRole('alert').or(this.page.locator('#repeat-wrapper span')); }
 
   constructor(private readonly page: Page) {}
 

@@ -365,10 +365,16 @@ The extra full runs for v1.1 exposed races in shared helpers that the original t
 * **The first draft checked `lang="sv"`,** but dev sets the full browser locale (`sv-SE`), so the check compares only the language part. Checked by hand in browsers with the locales sv-SE, en-GB and de-DE before DEF-16 was recorded.
 * **The `lang` check is its own test** (accessibility-033, `test.fail`), so that start-page-006 and dashboard-009 keep checking the switch itself instead of failing on DEF-16.
 
-### Added on 2026-12-10 (phone overflow check)
+### Added on 2026-12-10 (phone overflow check, false passes, cross-browser)
 
 * **The horizontal-scroll check was blind on the Pixel 7** (`mobile` project). It compared `scrollWidth` with `window.innerWidth`, but mobile Chromium widens its layout viewport to fit content that is too wide, so `innerWidth` grew with the overflow. `expectNoHorizontalScroll()` now compares with the configured device width. All phone tests still pass with the stricter check; DEF-19 is found on both phones.
 * **mobile-014 depended on the tester's network:** the confirmation page shows the real IP address of device 1. The test now replaces it with a documentation address, and mobile-016 covers the long IPv6 case.
+* **Checks that could pass for the wrong reason** (review of every `.catch`, `.or()` and `if (… isVisible())`):
+  * security-key-007 accepted either the passkey button or autofill and ignored errors from the click, so a broken button could pass through autofill. Both are now checked on their own; without the click the button visit fails.
+  * security-key-005 clicked the "always use security key" toggle a second time if the change confirmed with the key was not saved, which would hide that bug. The change is always saved (3/3 runs); the second click is gone.
+  * reset-password-002 clicked "continue without extra security" if it appeared, although an account without identity or MFA must not get that step. The test now requires the password step directly.
+  * `PasswordForm.mismatchError` (unused) matched any `span` in the repeat field; removed. The remaining `if (… isVisible())` guards handle real UI variants (a remembered user, the letter dialog) and are followed by a strict check.
+* **Firefox and WebKit now also run other-device, Freja+ and eIDAS:** 66 passed, 12 skipped (virtual authenticator). other-device-004 expected "Chrome" in device 1's description; it now expects the product name of the browser in use (Firefox shows "PC / Windows 10 / Firefox 148.0.2", WebKit "PC / Mac OS X 10.15.7 / Safari 26.4"). No engine-specific product defect found.
 
 ## 6. Conclusion and recommendations
 

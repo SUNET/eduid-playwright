@@ -64,7 +64,7 @@ Projects (`playwright.config.ts`):
 | Project | What | Device |
 |---|---|---|
 | `chromium` | All functional tests | Desktop Chrome, 1280×900, `sv-SE` |
-| `firefox` | `@smoke` plus all tests in start-page, login, registration, reset-password, account, dashboard, identity and help | Desktop Firefox, 1280×900 |
+| `firefox` | `@smoke` plus all tests in start-page, login, registration, reset-password, account, dashboard, identity, help, other-device, freja and eidas (not `@slow`; tests that need the virtual authenticator skip themselves) | Desktop Firefox, 1280×900 |
 | `webkit` | Same selection as `firefox` | Desktop Safari (WebKit), 1280×900 |
 | `mobile` | Tests tagged `@mobile` and `@smoke` | Pixel 7 emulation (Chromium) |
 | `mobile-safari` | Tests tagged `@mobile` and `@smoke` | iPhone 14 emulation (WebKit) |

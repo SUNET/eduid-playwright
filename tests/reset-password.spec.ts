@@ -35,8 +35,7 @@ test.describe('Reset password', () => {
     await expect(page.getByText(account.email)).toBeVisible();
 
     await enterSixDigitCode(page, await codes.resetPassword(page.context(), account.eppn!));
-    // Accounts without verified identity or MFA go straight to the password step.
-    if (await app.resetPassword.continueWithoutSecurity.isVisible()) await app.resetPassword.continueWithoutSecurity.click();
+    // Accounts without verified identity or MFA go straight to the password step: no "extra security" step.
     const newPassword = await app.password.useSuggested();
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.resetPassword.completedHeading);

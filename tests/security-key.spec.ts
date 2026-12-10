@@ -83,9 +83,7 @@ test.describe('Security keys and MFA', () => {
     await page.locator('#security-confirm-modal-accept-button').click();
     await app.login.mfaSecurityKey.click();
     await expect(page).toHaveTitle(texts.sv.titles.security);
-    if (await app.security.alwaysUseKeyToggle.isChecked()) {
-      await page.locator('label[for="security-key-mfa"] .toggle-switch').click();
-    }
+    // The change confirmed with the key is saved: no second click.
     await expect(app.security.alwaysUseKeyToggle).not.toBeChecked();
     await page.reload();
     await expect(app.security.alwaysUseKeyToggle).not.toBeChecked();
@@ -137,20 +135,30 @@ test.describe('Registration with a passkey', () => {
     // Unlike password registration, a passkey registration lands the user logged in on the dashboard.
     await expect(page).toHaveURL(/\/start/);
 
-    // Log in on "another visit" with only the passkey (discoverable credential, no username typed).
-    const other = await freshBrowserWithKey(page.context().browser()!, authenticator, 'internal');
-    await other.app.start.goto();
-    await other.app.start.loginButton.click();
-    // The login page starts a conditional-UI (autofill) passkey request; the virtual authenticator
-    // approves it at once, so the user may be logged in before the button can be clicked.
-    await expect(other.page.locator('#pass-key').or(other.page.locator('#user-eppn')).first()).toBeAttached();
-    if (await other.app.login.passkey.isVisible()) {
-      // The autofill may still finish first and navigate away while we click; that is a success too.
-      await other.app.login.passkey.click({ timeout: 5_000 }).catch(() => undefined);
-    }
-    await expect(other.page).toHaveURL(/\/start/, { timeout: 30_000 }); // same login budget as loginToDashboard
-    await expect(other.page.locator('#header')).toContainText(email);
-    await other.context.close();
+    // Log in on "another visit" with only the passkey (discoverable credential, no username typed), once through each
+    // path, so that neither can hide a broken other one.
+    const browser = page.context().browser()!;
+
+    // 1. The passkey button. Without autofill support the app makes no conditional request (login-014),
+    //    so only the click can log in.
+    const button = await freshBrowserWithKey(browser, authenticator, 'internal');
+    await button.page.addInitScript(() => {
+      PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(false);
+    });
+    await button.app.start.openLogin();
+    await button.app.login.passkey.click();
+    await expect(button.page).toHaveURL(/\/start/, { timeout: 30_000 }); // same login budget as loginToDashboard
+    await expect(button.page.locator('#header')).toContainText(email);
+    await button.context.close();
+
+    // 2. Autofill (conditional UI): the virtual authenticator approves the request the login page starts by itself.
+    //    Nothing is clicked.
+    const autofill = await freshBrowserWithKey(browser, authenticator, 'internal');
+    await autofill.app.start.goto();
+    await autofill.app.start.loginButton.click();
+    await expect(autofill.page).toHaveURL(/\/start/, { timeout: 30_000 });
+    await expect(autofill.page.locator('#header')).toContainText(email);
+    await autofill.context.close();
   });
 });
 
