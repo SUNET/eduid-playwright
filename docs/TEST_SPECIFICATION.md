@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | TEST_SPECIFICATION.md |
-| Version | 1.14, 2026-12-10 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011) |
+| Version | 1.14, 2026-12-10 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011; forged IP on the other-device page: other-device-016) |
 | System under test | eduID web front end and back end on **dev.eduid.se** (staging), front-end build `index.staging.js?15111f1a2c06cc09fd32` |
 | Test code | `tests/*.spec.ts` |
 | Related | [TEST_PROTOCOL.md](TEST_PROTOCOL.md) (results); the Java suite is in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests) |
@@ -258,6 +258,7 @@ Device 1 wants to log in and shows a QR code; device 2 (its own browser context)
 | other-device-013 | Retry after timeout (fake clock) | 3 | Timeout → Försök igen | New request with a new ID# |
 | other-device-014 (sv/en) | Device 2 timeout (fake clock) | 3 | Device 2 waits 3 min on the confirmation page | "Koden har gått ut och du bör stänga det här fönstret"; no Logga in button |
 | other-device-015 @slow | Server-side expiry (real time, ~3.5 min) | 2 | Wait for the real timeout on device 1, open the old QR link on device 2, then Cancel on device 1 | Device 2 cannot proceed; device 1 back to login |
+| other-device-016 @security | Device 1 cannot fake its IP address | 1 | Device 1 sends `X-Forwarded-For`, `X-Real-IP` and `Forwarded` with documentation addresses (`192.0.2.x`); open the QR target on device 2 | The IP row shows an address, none of the forged ones (OBS-26) |
 
 ### 5.10 Help (`help.spec.ts`)
 | ID | Title | P | Steps | Expected |
@@ -587,6 +588,7 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | other-device-013 | TC_64 | TC_64 |
 | other-device-014 | TC_65 | TC_65 |
 | other-device-015 | NEW-30 | — |
+| other-device-016 | NEW-73 | — |
 | registration-001 | TC_35.1 | TC_35 |
 | registration-002 | NEW-08 | — |
 | registration-003 | TC_3 | TC_3 |

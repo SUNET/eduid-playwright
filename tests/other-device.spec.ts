@@ -66,6 +66,20 @@ test.describe('Login with other device: without a remembered user', () => {
     await device2.context.close();
   });
 
+  test('other-device-016 device 1 cannot fake the IP address that device 2 shows @security', async ({ browser }) => {
+    // The address on device 2 is the user's main sign of a login started by someone else (device code phishing,
+    // OBS-26). The backend reads it behind proxies (ProxyFix), so forwarding headers sent by the client must be ignored.
+    const forged = { 'X-Forwarded-For': '192.0.2.77', 'X-Real-IP': '192.0.2.78', Forwarded: 'for=192.0.2.79' };
+    const device1 = await freshBrowser(browser, { extraHTTPHeaders: forged });
+    await startOtherDeviceAnonymous(device1.app);
+    const device2 = await openOnDevice2(browser, device1.app);
+    const ipRow = device2.page.getByRole('main').getByRole('row', { name: new RegExp(t.ipAddress) });
+    await expect(ipRow).toContainText(/\d+\.\d+\.\d+\.\d+|[0-9a-f:]{3,}/i);
+    await expect(ipRow).not.toContainText('192.0.2.');
+    await device1.context.close();
+    await device2.context.close();
+  });
+
   for (const lang of LANGS) {
     test(`other-device-005 three wrong codes make the request invalid (${lang})`, async ({ page, app }) => {
       await startOtherDeviceAnonymous(app);
