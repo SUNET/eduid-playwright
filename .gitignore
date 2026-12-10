@@ -1,8 +1,25 @@
+# Dependencies
 node_modules/
+
+# Playwright output
 test-results/
 playwright-report/
 blob-report/
+/playwright/.cache/
 .auth/
+
+# Secrets (keep the example)
 .env
+.env.*
 *.local.env
+!.env.example
+
+# Logs / build
+*.log
+npm-debug.log*
+*.tsbuildinfo
+
+# OS / editors
 .DS_Store
+.idea/
+.vscode/

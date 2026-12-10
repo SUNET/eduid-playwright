@@ -50,7 +50,9 @@ test.describe('Login with other device: without a remembered user', () => {
     await expect(page.locator('#header')).toContainText(sharedAccount.email);
   });
 
-  test('other-device-004 device 2 shows where the request comes from: IP address, device and the same ID as device 1 @security', async ({ app, browser }) => {
+  test('other-device-004 device 2 shows where the request comes from: IP address, device and the same ID as device 1 @security', async ({ app, browser, browserName }) => {
+    // The description is device 1's browser, as the server reads its user agent.
+    const product = { chromium: 'Chrome', firefox: 'Firefox', webkit: 'Safari' }[browserName];
     await startOtherDeviceAnonymous(app);
     const id = await app.otherDevice.requestIdNumber();
     expect(id).toMatch(/^\d{6}$/);
@@ -59,7 +61,7 @@ test.describe('Login with other device: without a remembered user', () => {
     await expect(confirm.getByRole('heading', { level: 1 })).toHaveText(t.otherHeading);
     await expect(confirm).toContainText(t.noteThisDevice);
     await expect(confirm.getByRole('row', { name: new RegExp(t.ipAddress) })).toContainText(/\d+\.\d+\.\d+\.\d+|[0-9a-f:]{3,}/i);
-    await expect(confirm.getByRole('row', { name: new RegExp(t.description) })).toContainText(/Chrome/);
+    await expect(confirm.getByRole('row', { name: new RegExp(t.description) })).toContainText(product);
     await expect(confirm).toContainText(`ID# ${id}`);
     await device2.context.close();
   });

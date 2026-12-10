@@ -3,9 +3,9 @@
 Automated browser tests for the eduID web application on **dev.eduid.se**, written in TypeScript with [Playwright](https://playwright.dev).
 This suite replaces the Selenium/Java suite in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests), area by area.
 
-* 210 tests in 16 spec files, run on desktop Chrome, Firefox and Safari (WebKit) and on two phones (Pixel 7/Chromium, iPhone 14/WebKit): functional (including identity verification with Freja+ and eIDAS), Swedish/English UI, WCAG 2.1 AA (axe), security including brute-force limits, redirects and output escaping, mobile
+* 228 tests in 18 spec files, run on desktop Chrome, Firefox and Safari (WebKit) and on two phones (Pixel 7/Chromium, iPhone 14/WebKit): functional (including identity verification with Freja+ and eIDAS), Swedish/English UI, WCAG 2.1 AA (axe), security including brute-force limits, backend API (session, CSRF, CORS), redirects and output escaping, mobile
 * Every test creates its own account, so there are no shared passwords, no fixed run order and tests run in parallel
-* About 28 minutes for the full suite (all six projects) with 4 workers
+* About 31 minutes for the full suite (all six projects) with 4 workers
 
 | Document | Content |
 |---|---|
@@ -64,7 +64,7 @@ Projects (`playwright.config.ts`):
 | Project | What | Device |
 |---|---|---|
 | `chromium` | All functional tests | Desktop Chrome, 1280×900, `sv-SE` |
-| `firefox` | `@smoke` plus all tests in start-page, login, registration, reset-password, account, dashboard, identity and help | Desktop Firefox, 1280×900 |
+| `firefox` | `@smoke` plus all tests in start-page, login, registration, reset-password, account, dashboard, identity, help, other-device, freja and eidas (not `@slow`; tests that need the virtual authenticator skip themselves) | Desktop Firefox, 1280×900 |
 | `webkit` | Same selection as `firefox` | Desktop Safari (WebKit), 1280×900 |
 | `mobile` | Tests tagged `@mobile` and `@smoke` | Pixel 7 emulation (Chromium) |
 | `mobile-safari` | Tests tagged `@mobile` and `@smoke` | iPhone 14 emulation (WebKit) |
@@ -166,7 +166,6 @@ With `CI=true` the suite uses 2 workers, 1 retry (retried tests are reported as 
 |---|---|
 | `EDUID_AUTOTESTS_COOKIE … is not set` | Create `.env` (see Setup) |
 | Every test fails while setting up the `account` fixture | dev is down, or the cookie value has changed. Try `npm run test:smoke` and look at the trace |
-| A "NotSupportedError: Resident credentials…" banner in screenshots | Expected in headless Chromium (DEF-04). It does not affect the tests |
 | WCAG test fails on a new element | A new serious or critical violation. Fix it, or add it to `KNOWN_ISSUES` with a defect id |
 | Texts changed in the product | Update `src/i18n.ts`, which is the only place where texts live |
 | `Freja+ verification failed: …` from the `verifiedAccount` fixture | dev rejected the reference IdP answer; the message is dev's own. "Felaktigt format av identitetsnumret" means the `nin` cookie was missing or held another number |

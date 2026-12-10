@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | TEST_SPECIFICATION.md |
-| Version | 1.12, 2026-10-27 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it) |
+| Version | 1.14, 2026-12-10 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008) |
 | System under test | eduID web front end and back end on **dev.eduid.se** (staging), front-end build `index.staging.js?15111f1a2c06cc09fd32` |
 | Test code | `tests/*.spec.ts` |
 | Related | [TEST_PROTOCOL.md](TEST_PROTOCOL.md) (results); the Java suite is in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests) |
@@ -23,6 +23,7 @@ The goal is to verify, end to end and automatically, that an eduID user can crea
 * Account settings: e-mail addresses, language, password change, delete account
 * Reset password
 * Help pages
+* The browser support notice (missing browser features or WebAuthn)
 * Swedish and English UI
 * WCAG 2.1 AA (automated part)
 * Basic web security: access control, session handling, cookies, headers, output encoding, test back-doors
@@ -43,7 +44,7 @@ The goal is to verify, end to end and automatically, that an eduID user can crea
 | Item | Value |
 |---|---|
 | Web | `https://dev.eduid.se` with `idp.`, `signup.` and `dashboard.` sub-domains |
-| Browsers | Chromium (Desktop Chrome profile 1280×900, `sv-SE`); phones: Pixel 7 (Chromium, Android) and iPhone 14 (WebKit, the engine of every iOS browser) for `@mobile` and `@smoke`; desktop Firefox and Safari (WebKit), 1280×900, for the browser-sensitive pages (start page, login, registration, reset password, account, dashboard, identity, help) and every `@smoke` flow; tablet (iPad Mini viewport), landscape and 320 px inside the mobile tests |
+| Browsers | Chromium (Desktop Chrome profile 1280×900, `sv-SE`); phones: Pixel 7 (Chromium, Android) and iPhone 14 (WebKit, the engine of every iOS browser) for `@mobile` and `@smoke`; desktop Firefox and Safari (WebKit), 1280×900, for the browser-sensitive pages (start page, login, registration, reset password, account, dashboard, identity, help), the cross-site flows (other device, Freja+, eIDAS; not `@slow`) and every `@smoke` flow; tablet (iPad Mini viewport), landscape and 320 px inside the mobile tests |
 | Test back-doors | `autotests` cookie, which enables `get-code` endpoints and the fixed CAPTCHA `123456`; `nin` cookie for the reference IdPs |
 | eIDAS | EU citizen → Sweden Connect country selection (`con.sandbox.swedenconnect.se`) → test country XA (`cef20hub.eidastest.se/test/idp/XA`), where the test picks one of 12 test persons and the level of assurance → consent page (`xa.testnode.eidastest.se`) → eduID |
 | Reference IdP | With the cookie, Freja+ goes to the Sweden Connect reference IdP (`ref-idp.sandbox.swedenconnect.se`), where the test types the personal ID number and names to authenticate as. The `nin` cookie must hold the same number. |
@@ -186,7 +187,7 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | security-key-004 | Lost key | 1 | New browser with an empty authenticator | MFA cannot be completed |
 | security-key-005 | MFA preference off | 2 | Toggle off → step-up with the key → new browser login | Logged in with the password only |
 | security-key-006 | Remove a key | 1 | Remove → security check → re-authenticate with the key | "Ingen säkerhetsnyckel har lagts till" |
-| security-key-007 | Register with a passkey | 1 | Registration → "This device" (passkey) → done → new browser → passkey login | Account created without a password; login with the passkey only |
+| security-key-007 | Register with a passkey | 1 | Registration → "This device" (passkey) → done → new browser without autofill support → passkey button; another new browser → autofill only, nothing clicked | Account created without a password; both the passkey button and the autofill log in with the passkey only |
 | security-key-008 (sv/en) | Sign-in method step | 2 | Registration up to the sign-in method step | Heading, intro, "This device" and "Security key" buttons, password form toggle; no "finish" yet |
 | security-key-009 | Register with a USB security key | 1 | Security key → name → (password required) → suggested password → login → key → verify the key with Freja+ | "Den här typen av nyckel kräver även ett lösenord"; no "Slutför" without a password; login needs the key; key "verifierad" and identity verified |
 | security-key-010 | Register with only a passkey, then verify it | 1 | This device → name → "Slutför skapandet av eduID" → verify with Freja+ | No password on the completed page; logged in; passkey "verifierad"; identity verified |
@@ -318,8 +319,9 @@ Both phone projects run every test tagged `@mobile` and every `@smoke` flow (reg
 | mobile-011 | Name fields' autofill purpose (WCAG 1.3.5) | 2 | `autocomplete="given-name"`/`"family-name"`. **Fails: DEF-13** |
 | mobile-012 | Mobile menu | 2 | Collapsed menu reaches every section and can log out |
 | mobile-013 | Menu button semantics (4.1.2) | 2 | Has a name; `aria-expanded` false → true → false; the menu closes after a choice (uses `tap()`) |
-| mobile-014 | Phone as "other device" | 1 | The phone opens the QR target from a desktop browser, logs in and shows the code (reachable by scrolling); the code logs in the desktop |
+| mobile-014 | Phone as "other device" | 1 | The phone opens the QR target from a desktop browser, logs in and shows the code (reachable by scrolling); the code logs in the desktop. Device 1's address is shown as the documentation address `192.0.2.10`, so the layout does not depend on the tester's network (see mobile-016) |
 | mobile-015 | Tablet portrait | 2 | Start and the four logged-in pages fit; the menu reaches every section |
+| mobile-016 | Long IPv6 address on the "other device" page | 3 | At 320 px, with device 1's address replaced by the documentation address `2001:db8:85a3:8d3:1319:8a2e:370:7348`, the confirmation page has no horizontal scroll. **Fails: DEF-19** |
 
 Not covered: real devices and real mobile browsers (Chrome on Android, Safari on iOS run as emulation of viewport, touch and user agent in desktop engines), native apps, OS-level text size, screen readers (TalkBack/VoiceOver), slow mobile networks, and the copy-to-clipboard buttons.
 
@@ -329,6 +331,14 @@ Each test uses its own throw-away account: the limits lock real accounts on dev,
 
 | ID | Title | P | Steps | Expected |
 |---|---|---|---|---|
+| api-001 | NEW-57 | — |
+| api-002 | NEW-58 | — |
+| api-003 | NEW-59 | — |
+| api-004 | NEW-60 | — |
+| api-005 | NEW-61 | — |
+| api-006 | NEW-62 | — |
+| api-007 | NEW-63 | — |
+| api-008 | NEW-64 | — |
 | brute-force-001 | Wrong e-mail codes in registration | 1 | Registration → three wrong six-digit codes | Codes 1–2: "E-postverifieringen misslyckades…"; code 3: "För många ogiltiga verifieringsförsök…", and the registration starts over at the method choice |
 | brute-force-002 | Wrong reset codes | 1 | Reset password → four wrong codes; then start a reset in a fresh browser; then log in | Codes 1–3: "Det gick inte att fortsätta…"; code 4: page "För många försök", no code boxes. The fresh browser gets the same lock (the lock belongs to the account). Login with the old password still works |
 | brute-force-003 | Wrong CAPTCHA | 2 | Registration → wrong CAPTCHA answer | Error message, and a **new** CAPTCHA image |
@@ -352,15 +362,32 @@ Not covered: the e-mail list, because the add-e-mail form only accepts valid add
 
 ### 5.15 Browser support notice (`browser-support.spec.ts`, Chromium)
 
-The app shows a notice in its notification bar when the browser lacks features it needs (`BrowserSupportCheck` in eduid-front). Current browsers have every feature, so the tests remove them before the app starts (`addInitScript`). This shows that the check reacts to a missing feature, not that a real old browser lacks it. The tests run with an English browser locale: the Swedish text exists only after Transifex has translated it. String.replaceAll is not tested: a library in the bundle calls it while the app starts, so without it nothing renders.
+The app shows a notice in its notification bar when the browser lacks features it needs (`BrowserSupportCheck` in eduid-front). Current browsers have every feature, so the tests remove them before the app starts (`addInitScript`). This shows that the check reacts to a missing feature, not that a real old browser lacks it. The tests use the project's Swedish locale (the anonymous start page follows the browser language) and the texts in `src/i18n.ts`; browser-support-004 also runs in English. String.replaceAll is not tested: a library in the bundle calls it while the app starts, so without it nothing renders.
 
 | ID | Title | P | Steps | Expected |
 |---|---|---|---|---|
 | browser-support-001 | A browser with every feature gets no notice | 2 | Open `/` | No notification bar |
-| browser-support-002 (×4) | A missing feature shows the browser notice | 2 | Remove CSS nesting, `:has()`, `Array.at` or `Intl.DisplayNames`, open `/` | "Your browser may not work well with eduID", without the security key text |
-| browser-support-003 | Missing WebAuthn shows only the security key notice | 2 | Remove `PublicKeyCredential`, open `/` | "Security keys and passkeys are not supported by this browser", without the browser text |
-| browser-support-004 | Both in one notice | 3 | Remove `Array.at` and `PublicKeyCredential` | One notice with both texts |
+| browser-support-002 (×4) | A missing feature shows the browser notice | 2 | Remove CSS nesting, `:has()`, `Array.at` or `Intl.DisplayNames`, open `/` | "Din nuvarande webbläsare kanske inte fungerar väl med eduID.", without the security key text |
+| browser-support-003 | Missing WebAuthn shows only the security key notice | 2 | Remove `PublicKeyCredential`, open `/` | "Säkerhetsnycklar och passkeys stöds inte av denna webbläsare.", without the browser text |
+| browser-support-004 (sv, en) | Both in one notice | 3 | Remove `Array.at` and `PublicKeyCredential`, with a Swedish and an English browser | One notice with both texts, in the browser's language |
 | browser-support-005 | Shown once per session, can be closed | 3 | Remove `Array.at`, close the notice, reload | Closed notice gone; after the reload no notice (kept in `sessionStorage`) |
+
+### 5.16 Backend API (`api.spec.ts`, Chromium, `@security`)
+
+The dashboard backend is called directly with Playwright's `request`, using the service URLs from the app's own `/services/jsconfig/config`. A page that hides a button says nothing about whether the server would accept the request. A refused change tries to switch the language to English; the test checks afterwards that it is still Swedish.
+
+| ID | Title | P | Steps | Expected |
+|---|---|---|---|---|
+| api-001 | Account endpoints need a session | 1 | Without logging in: GET `personal-data/all-user-data`, `personal-data/user`, `security/credentials`, `letter-proofing/proofing`; POST `personal-data/user/language` | 401 "Authentication required" for each |
+| api-002 | Wrong CSRF token | 1 | Logged in: POST `user/language` with a made-up `csrf_token`; then with the session's own token | First: refused, "CSRF failed to validate", language unchanged. Second: saved (control) |
+| api-003 | No CSRF token | 1 | POST `user/language` without `csrf_token` | Refused, "Missing data for required field.", language unchanged |
+| api-004 | Token from another session | 1 | Log the same user in in a second browser, take its token, use it in the first session | Refused, "CSRF failed to validate", language unchanged |
+| api-005 | No `X-Requested-With` header | 2 | POST with a valid token but without the header the app sends | Refused, "CSRF missing custom X-Requested-With header", language unchanged |
+| api-006 | CORS | 1 | Preflight (`OPTIONS`) for `user/language` from the app's origin and from `https://evil.example` | Own origin: allowed with credentials. Foreign origin: no `Access-Control-Allow-Origin` |
+| api-007 | No GET on a changing endpoint | 3 | GET `user/language` | 405 |
+| api-008 | Logout ends the API session | 1 | Save the cookies, log out, call `all-user-data` with the saved cookies | 401 "Authentication required" (dashboard-006 checks the same for the pages) |
+
+Not covered: endpoints of other services (signup, idp, reset password, the proofing services), rate limits on the API, and checks of the `Origin` header (OBS-24).
 
 ## 6. Traceability: Java suite → Playwright
 
@@ -532,6 +559,7 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | mobile-013 | NEW-43 | — |
 | mobile-014 | NEW-44 | — |
 | mobile-015 | NEW-45 | — |
+| mobile-016 | NEW-56 | — |
 | other-device-001 | TC_61 | TC_61 |
 | other-device-002 | TC_62 | TC_62 |
 | other-device-003 | TC_60 | TC_60 |

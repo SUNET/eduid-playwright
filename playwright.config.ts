@@ -6,13 +6,16 @@ import { config } from './src/config';
  *  - chromium : the regression suite (desktop, Swedish browser locale — same default as the Java suite)
  *  - mobile   : the tests tagged @mobile on a phone viewport
  *  - mobile-safari : the same on an iPhone (WebKit)
- *  - firefox / webkit : desktop Firefox and Safari (WebKit) on the browser-sensitive pages, plus every @smoke flow
+ *  - firefox / webkit : desktop Firefox and Safari (WebKit) on the browser-sensitive pages and cross-site flows, plus every @smoke flow
  *  - a11y     : axe-core WCAG scans (tests/accessibility.spec.ts)
  *
  * WebAuthn tests use the Chrome DevTools Protocol, so they run on Chromium only.
  */
-// grep matches the file name too: every @smoke test plus all tests of the pages whose UI is rendered by the browser.
-const CROSS_BROWSER = /@smoke|(start-page|login|registration|reset-password|account|dashboard|identity|help)\.spec/;
+// grep matches the file name too: every @smoke test plus all tests of the pages whose UI is rendered by the browser,
+// and the flows that cross sites (other device, Freja+ and eIDAS through the IdPs), where cookie rules differ per engine.
+const CROSS_BROWSER = /@smoke|(start-page|login|registration|reset-password|account|dashboard|identity|help|other-device|freja|eidas)\.spec/;
+// Real-time waits (other-device-015, ~3.5 min) add no engine coverage: the server expires the request.
+const NOT_CROSS_BROWSER = /@mobile-only|@slow/;
 
 export default defineConfig({
   testDir: './tests',
@@ -56,20 +59,19 @@ export default defineConfig({
       grep: /@mobile|@smoke/,
       testIgnore: /accessibility\.spec\.ts/,
     },
-    // Other desktop engines. Freja+/eIDAS/other-device run their @smoke flows only: the external IdPs are the same for every
-    // browser. WebAuthn (CDP) tests skip themselves outside Chromium.
+    // Other desktop engines. WebAuthn (CDP) tests skip themselves outside Chromium.
     {
       name: 'firefox',
       use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 900 }, locale: 'sv-SE' },
       grep: CROSS_BROWSER,
-      grepInvert: /@mobile-only/,
+      grepInvert: NOT_CROSS_BROWSER,
       testIgnore: /accessibility\.spec\.ts/,
     },
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 900 }, locale: 'sv-SE' },
       grep: CROSS_BROWSER,
-      grepInvert: /@mobile-only/,
+      grepInvert: NOT_CROSS_BROWSER,
       testIgnore: /accessibility\.spec\.ts/,
     },
     {

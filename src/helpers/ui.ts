@@ -82,7 +82,8 @@ export async function chooseOtherAuthOption(page: Page, name: string): Promise<v
 
 /**
  * The error notification shown by the app, ignoring the WebAuthn "NotSupportedError"
- * banner that browsers without conditional-UI support get on every login page (DEF-04).
+ * banner that browsers without conditional-UI support got on every login page (DEF-04).
+ * DEF-04 is fixed (eduid-front #2528); the filter stays as a guard, and login-014 reports a regression.
  */
 export function errorNotification(page: Page): Locator {
   return page.getByRole('alert').filter({ hasNotText: 'NotSupportedError' });

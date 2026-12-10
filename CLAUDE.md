@@ -9,7 +9,7 @@ npm run lint                                   # tsc --noEmit + cspell on src/i1
 npx playwright test tests/<file>.spec.ts --project=chromium --reporter=list
 npx playwright test -g "reset-password-002" --project=chromium
 npm run test:smoke
-npm test                                       # full: all projects, ~28 min
+npm test                                       # full: all projects, ~31 min
 ```
 
 * The suite runs against the **shared dev environment** (`dev.eduid.se`) and creates real accounts there. Prefer running single files while iterating.
@@ -31,7 +31,7 @@ npm test                                       # full: all projects, ~28 min
 * **Page objects do not assert on texts and never branch on which test is calling them.** That was the main design problem of the Java suite. Text checks belong in the spec and use `src/i18n.ts`.
 * **Texts:** add to both `sv` and `en` in `src/i18n.ts` only after you have seen the text on dev. Button labels are upper-cased by CSS, so compare them with a case-insensitive regex.
 * **Spell check:** `npm run spell` checks `src/i18n.ts` with cspell (English, British English and Swedish). The texts must match the product, so never correct a word in `i18n.ts` to please the checker: a real misspelling is a product defect (record it in `docs/TEST_PROTOCOL.md`), and a correct word the dictionaries lack (a name or a compound) goes in `words` in `cspell.json`.
-* **Error messages:** assert the specific text, or use `errorNotification(page)`. Do not assert "some `[role=alert]` is visible": headless Chromium always shows a WebAuthn `NotSupportedError` banner on login pages (DEF-04).
+* **Error messages:** assert the specific text, or use `errorNotification(page)`. Do not assert "some `[role=alert]` is visible": the notification bar also carries notices that are not errors (the browser support notice), and before eduid-front #2528 headless Chromium showed a WebAuthn `NotSupportedError` banner on every login page (DEF-04, fixed; login-014 guards it).
 * **WebAuthn** (Chromium only):
   * `VirtualAuthenticator.attach(page)` creates a non-discoverable USB key, i.e. a classic second factor.
   * `attach(page, 'internal')` creates a passkey.
@@ -40,7 +40,7 @@ npm test                                       # full: all projects, ~28 min
 * **Freja+ / reference IdP:** set the `nin` cookie to the same number you type at the IdP (`addNinCookie`), otherwise dev answers "Felaktigt format av identitetsnumret". `RefIdpPage.authenticateAs()` types (the IdP only enables its button on key events) and waits until the browser is back on eduID. Real Freja eID (`oidc-ct.test.frejaeid.com`) needs the phone app: only test the hand-over.
 * **eIDAS:** use `eidasPerson()` (the XA person reserved for the worker's parallel slot) and `verifyIdentityWithEidas(page, person)`. Never hard-code another XA person: one identity can be on one account only, and a parallel test would lose it. `EidasPage.authenticateAs()` picks person and level (`'substantial'` by default; `'low'` is rejected by dev) and clicks through consent.
 * **Back on eduID** means the app's own origin (`config.baseUrl`). The SAML endpoints on `dashboard.`/`idp.` are hops; the IdP page objects already wait for the right origin. After that, wait for the page you expect, not just the URL, because the app may still be redirecting.
-* **Desktop Firefox and WebKit** (`firefox`, `webkit`) run `@smoke` plus every test in the files listed in `CROSS_BROWSER` (`playwright.config.ts`; the grep matches file names). A new spec file for a page rendered in the browser belongs in that list. Don't add `browserName` branches to work around an engine; if a flow differs between engines, find out why.
+* **Desktop Firefox and WebKit** (`firefox`, `webkit`) run `@smoke` plus every test in the files listed in `CROSS_BROWSER` (`playwright.config.ts`; the grep matches file names). A new spec file for a page rendered in the browser, or for a flow across sites (IdPs, other device), belongs in that list; `@slow` tests stay out (`NOT_CROSS_BROWSER`). Don't add `browserName` branches to work around an engine; if a flow differs between engines, find out why.
 * **Phones:** the `mobile` (Pixel 7, Chromium) and `mobile-safari` (iPhone 14, WebKit) projects run `@mobile` and `@smoke`. Tag a new flow `@mobile` if people use it on phones. Use `app.header.goTo()`/`logout()` for navigation: they handle the collapsible menu. Use `tap()` only in tests about touch; CDP features (virtual authenticator) need `test.skip` on non-Chromium.
 * **Timers:** use `page.clock.install()` + `fastForward()` for the 3-minute other-device timers. It only moves the browser: anything that depends on the server having expired the request needs real time (other-device-015, tagged `@slow`).
 * **Brute-force tests** (`brute-force.spec.ts`) lock real accounts: a login lock lasts until the next calendar month, a reset lock until the code expires. Only ever run them on throw-away accounts (`account`, `loggedInAccount`), never on `sharedAccount`, and keep them out of the Firefox/WebKit and phone selections.

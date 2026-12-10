@@ -1,16 +1,16 @@
 import { Page } from '@playwright/test';
 import { test, expect } from '../src/fixtures';
+import { LANGS, texts } from '../src/i18n';
 
 /**
  * The app warns, through its notification bar, when the browser lacks features it needs (BrowserSupportCheck in
  * eduid-front). Current browsers have every feature, so the tests remove them before the app starts.
  * This proves that the check reacts to a missing feature, not that a real old browser lacks it.
  *
- * Texts: the English defaults of browserSupport.unsupported / browserSupport.noWebauthn. There is no Swedish
- * translation until Transifex delivers one, so the tests run with an English browser locale.
+ * The anonymous start page follows the browser language (start-page-004), so the tests use the project's Swedish
+ * locale, and browser-support-004 also runs with an English one.
  */
-const UNSUPPORTED = /Your browser may not work well with eduID/;
-const NO_WEBAUTHN = /Security keys and passkeys are not supported by this browser/;
+const t = texts.sv.browserSupport;
 
 /**
  * Each entry removes one capability. Runs in the page before any of the app's scripts.
@@ -31,11 +31,12 @@ async function openStart(page: Page, removeScripts: string[] = []): Promise<void
   for (const script of removeScripts) await page.addInitScript(script);
   await page.goto('/');
   // The start page is rendered, so the check (a mount effect of the same tree) has had its chance to run.
+  // On dev the notice is already in the DOM when the heading becomes visible.
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 }
 
 test.describe('Browser support notice', () => {
-  test.use({ magicCookie: false, locale: 'en-GB' });
+  test.use({ magicCookie: false });
 
   test('browser-support-001 a browser with every feature gets no notice', async ({ page }) => {
     await openStart(page);
@@ -45,26 +46,32 @@ test.describe('Browser support notice', () => {
   for (const [feature, script] of Object.entries(MISSING_FEATURES)) {
     test(`browser-support-002 missing ${feature} shows the browser notice`, async ({ page }) => {
       await openStart(page, [script]);
-      await expect(notice(page)).toContainText(UNSUPPORTED);
-      await expect(notice(page)).not.toContainText(NO_WEBAUTHN);
+      await expect(notice(page)).toContainText(t.unsupported);
+      await expect(notice(page)).not.toContainText(t.noKeySupport);
     });
   }
 
   test('browser-support-003 missing WebAuthn shows only the security key notice', async ({ page }) => {
     await openStart(page, [NO_PUBLIC_KEY_CREDENTIAL]);
-    await expect(notice(page)).toContainText(NO_WEBAUTHN);
-    await expect(notice(page)).not.toContainText(UNSUPPORTED);
+    await expect(notice(page)).toContainText(t.noKeySupport);
+    await expect(notice(page)).not.toContainText(t.unsupported);
   });
 
-  test('browser-support-004 missing features and WebAuthn show both in one notice', async ({ page }) => {
-    await openStart(page, [MISSING_FEATURES['Array.at'], NO_PUBLIC_KEY_CREDENTIAL]);
-    await expect(notice(page)).toContainText(UNSUPPORTED);
-    await expect(notice(page)).toContainText(NO_WEBAUTHN);
-  });
+  for (const lang of LANGS) {
+    test.describe(() => {
+      test.use({ locale: lang === 'sv' ? 'sv-SE' : 'en-GB' });
+
+      test(`browser-support-004 missing features and WebAuthn show both in one notice (${lang})`, async ({ page }) => {
+        await openStart(page, [MISSING_FEATURES['Array.at'], NO_PUBLIC_KEY_CREDENTIAL]);
+        await expect(notice(page)).toContainText(texts[lang].browserSupport.unsupported);
+        await expect(notice(page)).toContainText(texts[lang].browserSupport.noKeySupport);
+      });
+    });
+  }
 
   test('browser-support-005 the notice is shown once per browser session and can be closed', async ({ page }) => {
     await openStart(page, [MISSING_FEATURES['Array.at']]);
-    await expect(notice(page)).toContainText(UNSUPPORTED);
+    await expect(notice(page)).toContainText(t.unsupported);
 
     await page.locator('#close-error').click();
     await expect(notice(page)).toHaveCount(0);

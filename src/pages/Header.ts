@@ -1,4 +1,6 @@
-import { expect, Locator, Page } from '@playwright/test';
+import { expect, Locator, Page, Request } from '@playwright/test';
+import { currentLanguage } from '../helpers/ui';
+import { Lang } from '../i18n';
 
 export type Section = 'start' | 'identity' | 'security' | 'account';
 
@@ -25,9 +27,45 @@ export class Header {
       security: /^(Säkerhet|Security) \|/,
       account: /^(Konto|Account) \|/,
     };
-    await this.revealInMenu(this.menuLink(section));
-    await this.menuLink(section).click();
-    await expect(this.page).toHaveTitle(titles[section]);
+    // The first time an account without a stored language opens the Account page, the page saves the
+    // current language by itself (POST …/user/language, sent twice). Until then neither language radio
+    // is checked, and each answer applies the saved language again, which undoes a language switch made
+    // in between. So the page counts as open once a language is stored and no save is in flight.
+    const tracksLanguageSave = section === 'account';
+    const pending = new Set<Request>();
+    let savedLanguage: Lang | undefined;
+    const onRequest = (request: Request) => {
+      if (request.method() !== 'POST' || !request.url().endsWith('/personal-data/user/language')) return;
+      pending.add(request);
+      savedLanguage = (request.postDataJSON() as { language: Lang }).language;
+    };
+    const onDone = (request: Request) => pending.delete(request);
+    if (tracksLanguageSave) {
+      this.page.on('request', onRequest);
+      this.page.on('requestfinished', onDone);
+      this.page.on('requestfailed', onDone);
+    }
+    try {
+      await this.revealInMenu(this.menuLink(section));
+      await this.menuLink(section).click();
+      await expect(this.page).toHaveTitle(titles[section]);
+      if (tracksLanguageSave) {
+        const storedLanguage = this.page.locator('#Svenska:checked, #English:checked');
+        await expect
+          .poll(
+            async () =>
+              (await storedLanguage.count()) > 0 &&
+              pending.size === 0 &&
+              (savedLanguage === undefined || (await currentLanguage(this.page)) === savedLanguage),
+            { message: 'the Account page has a stored language and no language save in flight' },
+          )
+          .toBe(true);
+      }
+    } finally {
+      this.page.off('request', onRequest);
+      this.page.off('requestfinished', onDone);
+      this.page.off('requestfailed', onDone);
+    }
   }
 
   /**
