@@ -130,6 +130,24 @@ test.describe('Email addresses', () => {
     await expect(app.account.emailRow(extra)).toContainText(new RegExp(texts.sv.account.confirm, 'i'));
     await app.account.removeEmail(extra);
   });
+
+  for (const lang of LANGS) {
+    test(`account-016 "send a new code" within 5 minutes is refused with a message, and the first code still works (${lang})`, async ({ page, app, loggedInAccount }) => {
+      const t = texts[lang].account;
+      const extra = uniqueEmail('pwx');
+      await app.header.goTo('account');
+      await setLanguage(page, lang);
+      await app.account.addEmail(extra);
+      await app.account.openConfirmEmail(extra);
+
+      // dev: one code per 5 minutes (throttle_resend_seconds); the answer is POST_EMAIL_RESEND_CODE_FAIL "still-valid-code".
+      await page.locator('dialog[open]').getByRole('button', { name: new RegExp(t.sendNewCode, 'i') }).click();
+      await expect(page.getByRole('alert').filter({ hasText: t.resendThrottled })).toBeVisible();
+
+      await app.account.submitEmailCode(await codes.emailConfirmation(page.context(), extra, loggedInAccount.eppn!));
+      await expect(app.account.emailRow(extra)).toContainText(new RegExp(t.makePrimary, 'i'));
+    });
+  }
 });
 
 async function expectPasswordChanged(page: Page, email: string, shownPassword?: string): Promise<void> {

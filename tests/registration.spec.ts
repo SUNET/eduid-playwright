@@ -1,4 +1,5 @@
-import { test, expect } from '../src/fixtures';
+import { Page } from '@playwright/test';
+import { App, test, expect } from '../src/fixtures';
 import { LANGS, texts } from '../src/i18n';
 import { codes } from '../src/helpers/codes';
 import { randomPerson, uniqueEmail } from '../src/helpers/testdata';
@@ -91,6 +92,21 @@ test.describe('Registration — full flows', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.register.heading);
   });
 
+  test('registration-016 after cancel at the e-mail code, the name and e-mail form can be filled in again [known defect DEF-20]', async ({ page, app }) => {
+    // A user who notices a typo in the address cancels and starts over. The signup state on the server is
+    // clean again (already_signed_up false, no e-mail), but the form opens without its fields.
+    test.fail(true, 'DEF-20: after cancel at the code step, "Visa formulär" shows no name/e-mail fields');
+    await app.register.open();
+    await app.register.submitNameAndEmail(randomPerson(), uniqueEmail());
+    await app.register.solveCaptcha();
+    await app.register.acceptTerms.click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.register.verifyEmailHeading);
+    await app.register.codeAbort.click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.register.heading);
+    await app.register.showNameAndEmailForm();
+    await expect(app.register.email).toBeEditable();
+  });
+
   test('registration-007 an incorrect email code is rejected and the correct one then works', async ({ page, app }) => {
     const email = uniqueEmail();
     await app.register.open();
@@ -165,5 +181,57 @@ test.describe('Registration — without the magic cookie', () => {
     await app.register.solveCaptcha();
     await expect(errorNotification(page)).toBeVisible();
     await expect(app.register.acceptTerms).toHaveCount(0);
+  });
+});
+
+test.describe('Registration — code expiry and a new code', () => {
+  /** Name + e-mail → CAPTCHA → terms. Ends on the code step, with the code sent. */
+  async function toCodeStep(page: Page, app: App, email: string): Promise<void> {
+    await app.register.submitNameAndEmail(randomPerson(), email);
+    await app.register.solveCaptcha();
+    await app.register.acceptTerms.click();
+    await expect(page.locator('[id="v[0]"]')).toBeVisible();
+  }
+
+  for (const lang of LANGS) {
+    test(`registration-014 after 10 minutes the code boxes give way to "send me a new code" (${lang}, fake clock)`, async ({ page, app }) => {
+      const t = texts[lang].register;
+      const email = uniqueEmail();
+      await page.clock.install();
+      await app.register.open();
+      await setLanguage(page, lang);
+      await toCodeStep(page, app, email);
+
+      // dev: the code is valid for 600 s (expires_time_max in the signup state). The page counts down by itself.
+      await page.clock.fastForward('10:05');
+      await expect(page.getByRole('main')).toContainText(t.codeNoLongerValid.replace('{email}', email));
+      await expect(page.getByRole('main')).toContainText(t.codeExpiredHint);
+      await expect(app.register.sendNewCode).toHaveText(new RegExp(t.sendNewCode, 'i'));
+      await expect(page.locator('[id="v[0]"]')).toHaveCount(0);
+      // What "send me a new code" does needs the server to have expired the code too: see registration-015.
+    });
+  }
+
+  test('registration-015 after 10 real minutes "send me a new code" sends a new code; the old one is refused @slow', async ({ page, app }) => {
+    test.setTimeout(15 * 60_000);
+    const t = texts.sv.register;
+    const email = uniqueEmail();
+    await app.register.open();
+    await toCodeStep(page, app, email);
+    const oldCode = await codes.signup(page.context(), email);
+
+    // A deliberate real-time wait, like other-device-015: the server's expiry (10 min) and resend limit (5 min)
+    // cannot be moved with a fake clock. The page's own countdown shows when the 10 minutes are up.
+    await expect(app.register.sendNewCode).toBeVisible({ timeout: 11 * 60_000 });
+    await app.register.sendNewCode.click();
+    await expect(page.locator('[id="v[0]"]')).toBeVisible();
+    await expect(page.getByRole('main')).not.toContainText(t.codeExpiredHint);
+    let newCode = '';
+    await expect.poll(async () => (newCode = await codes.signup(page.context(), email)), { message: 'a new code is issued' }).not.toBe(oldCode);
+
+    await enterSixDigitCode(page, oldCode);
+    await expect(page.getByText(t.emailVerificationFailed)).toBeVisible();
+    await enterSixDigitCode(page, newCode);
+    await expect(app.register.password.suggestedRadio.or(app.register.password.showForm).first()).toBeVisible();
   });
 });

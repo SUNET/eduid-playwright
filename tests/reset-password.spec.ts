@@ -67,6 +67,28 @@ test.describe('Reset password', () => {
     // Observation OBS-02: this message tells an attacker which addresses are registered.
     await expect(page.getByText(texts.sv.resetPassword.userNotFound)).toBeVisible();
   });
+
+  test('reset-password-007 starting over within 5 minutes sends no new code, and the first code still works', async ({ page, app, account }) => {
+    const heading = page.getByRole('heading', { level: 1 });
+    await startReset(page, app, account.email);
+    await expect(heading).toHaveText(texts.sv.resetPassword.verifyEmailHeading);
+    const firstCode = await codes.resetPassword(page.context(), account.eppn!);
+
+    // The page says: if the code has not arrived, cancel and start over. dev sends one e-mail per 5 minutes
+    // (resetpw.email-throttled) and keeps the first code, which is valid for 2 hours.
+    await page.locator('#response-code-abort-button').click();
+    await app.start.openLogin();
+    await app.login.forgotPassword.click();
+    await fillStable(app.resetPassword.emailInput, account.email);
+    await app.resetPassword.sendEmail.click();
+    // No CAPTCHA this time: the session has already passed it.
+    await expect(heading).toHaveText(texts.sv.resetPassword.verifyEmailHeading);
+    expect(await codes.resetPassword(page.context(), account.eppn!)).toBe(firstCode);
+
+    await enterSixDigitCode(page, firstCode);
+    await app.password.useSuggested();
+    await expect(heading).toHaveText(texts.sv.resetPassword.completedHeading);
+  });
 });
 
 test.describe('Test back-doors are closed without the magic cookie', () => {

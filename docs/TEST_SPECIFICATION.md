@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | TEST_SPECIFICATION.md |
-| Version | 1.14, 2026-12-10 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008) |
+| Version | 1.14, 2026-12-10 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011) |
 | System under test | eduID web front end and back end on **dev.eduid.se** (staging), front-end build `index.staging.js?15111f1a2c06cc09fd32` |
 | Test code | `tests/*.spec.ts` |
 | Related | [TEST_PROTOCOL.md](TEST_PROTOCOL.md) (results); the Java suite is in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests) |
@@ -134,6 +134,9 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | registration-010 | Second registration after reload | 2 | As registration-009 with a reload | Second account registered and can log in |
 | registration-011 | Wrong CAPTCHA | 2 | CAPTCHA `000000` | "Det uppstod ett problem med verifieringen av att du är människa…"; terms not shown |
 | registration-013 | CAPTCHA back-door closed | 1 | Without the magic cookie, CAPTCHA `123456` | Error; terms not shown |
+| registration-014 (sv/en) | The signup code expires | 2 | Code step with a fake clock; move it 10 min 5 s ahead | The code boxes are gone; "Koden som skickades till … är inte längre giltig.", "Klicka på länken för att beställa en ny kod." and "Skicka mig en ny kod" |
+| registration-015 `@slow` | A new code after real expiry | 2 | Code step; wait for the page's own 10-minute countdown (real time, ~10 min); "Skicka mig en ny kod"; enter the old code, then the new one | A new code is issued; the old code is refused ("E-postverifieringen misslyckades"); the new code leads to the sign-in method step |
+| registration-016 | Correct the address after cancel | 2 | Name, e-mail → CAPTCHA → terms → Avbryt at the code step → Visa formulär | The name and e-mail fields are shown again. **Fails: DEF-20** |
 | registration-012 | HTML/script in name | 1 | First name `<b>…<img onerror>` | Shown as literal text; no element injected; no script run |
 
 ### 5.4 Dashboard, navigation, access control (`dashboard.spec.ts`)
@@ -167,6 +170,7 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | account-013 | Mismatched passwords | 2 | Two different values | "Det nya och repeterade lösenordet är olika."; Save is disabled |
 | account-014 | Weak password | 2 | `test` | Save is disabled |
 | account-015 | Delete account | 1 | Delete eduID → confirm → log in again | Login rejected |
+| account-016 (sv/en) | Resend limit for the e-mail code | 2 | Add an address, open the code dialog, "Skicka ny kod" at once; then enter the first code | "Vi kan bara skicka en kod var 5:e minut…"; the first code still confirms the address |
 
 ### 5.6 Reset password (`reset-password.spec.ts`)
 | ID | Title | P | Steps | Expected |
@@ -177,6 +181,7 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | reset-password-004 | Cancel reset | 3 | Cancel | Back on the login page |
 | reset-password-005 | Unknown e-mail | 2 | Non-existent e-mail | "Användaren hittades inte…" (OBS-02: reveals whether an account exists) |
 | reset-password-006 | Back-doors closed | 1 | Call all 4 `get-code` endpoints without the cookie | No 2xx response and no code |
+| reset-password-007 | Starting over within 5 minutes | 2 | Start a reset; Avbryt; start again (no CAPTCHA the second time); enter the first code | No new code is sent (the code is unchanged); the first code still works and the reset completes |
 
 ### 5.7 Security keys and passkeys (`security-key.spec.ts`, Chromium only)
 | ID | Title | P | Steps | Expected |
@@ -339,6 +344,9 @@ Each test uses its own throw-away account: the limits lock real accounts on dev,
 | api-006 | NEW-62 | — |
 | api-007 | NEW-63 | — |
 | api-008 | NEW-64 | — |
+| api-009 | NEW-70 | — |
+| api-010 | NEW-71 | — |
+| api-011 | NEW-72 | — |
 | brute-force-001 | Wrong e-mail codes in registration | 1 | Registration → three wrong six-digit codes | Codes 1–2: "E-postverifieringen misslyckades…"; code 3: "För många ogiltiga verifieringsförsök…", and the registration starts over at the method choice |
 | brute-force-002 | Wrong reset codes | 1 | Reset password → four wrong codes; then start a reset in a fresh browser; then log in | Codes 1–3: "Det gick inte att fortsätta…"; code 4: page "För många försök", no code boxes. The fresh browser gets the same lock (the lock belongs to the account). Login with the old password still works |
 | brute-force-003 | Wrong CAPTCHA | 2 | Registration → wrong CAPTCHA answer | Error message, and a **new** CAPTCHA image |
@@ -386,6 +394,9 @@ The dashboard backend is called directly with Playwright's `request`, using the 
 | api-006 | CORS | 1 | Preflight (`OPTIONS`) for `user/language` from the app's origin and from `https://evil.example` | Own origin: allowed with credentials. Foreign origin: no `Access-Control-Allow-Origin` |
 | api-007 | No GET on a changing endpoint | 3 | GET `user/language` | 405 |
 | api-008 | Logout ends the API session | 1 | Save the cookies, log out, call `all-user-data` with the saved cookies | 401 "Authentication required" (dashboard-006 checks the same for the pages) |
+| api-009 | `legal_name` in a name request | 3 | POST `user/name` with `legal_name` | A clean answer (HTTP 200 with a result type), nothing stored. **Fails: DEF-21** (HTTP 500) |
+| api-010 | Verified names cannot be changed | 1 | `verifiedAccount`; POST `user/name` with other names | The names and the legal name stay (the answer says "saved": OBS-25) |
+| api-011 | Chosen given name | 2 | Given names "Anna Maria"; POST chosen given name "Mallory", "Anna Mallory", "Maria", "Anna Maria" | The first two refused (`pdata.chosen_given_name_invalid`), the last two saved |
 
 Not covered: endpoints of other services (signup, idp, reset password, the proofing services), rate limits on the API, and checks of the `Origin` header (OBS-24).
 
@@ -482,6 +493,7 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | account-013 | TC_21 | TC_21 |
 | account-014 | TC_22 | TC_22 |
 | account-015 | TC_33 | TC_33 |
+| account-016 | NEW-67 | — |
 | brute-force-001 | TC_82 | TC_82 |
 | brute-force-002 | NEW-46 | — |
 | brute-force-003 | NEW-47 | — |
@@ -588,12 +600,16 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | registration-011 | NEW-09 | — |
 | registration-012 | NEW-11 | — |
 | registration-013 | NEW-10 | — |
+| registration-014 | NEW-65 | — |
+| registration-015 | NEW-66 | — |
+| registration-016 | NEW-69 | — |
 | reset-password-001 | TC_23.1 | TC_23 |
 | reset-password-002 | TC_23 | TC_23 |
 | reset-password-003 | NEW-18 | — |
 | reset-password-004 | NEW-19 | — |
 | reset-password-005 | TC_26 | TC_26 |
 | reset-password-006 | TC_25 | TC_25 |
+| reset-password-007 | NEW-68 | — |
 | security-key-001 | TC_46.1 | TC_46 |
 | security-key-002 | TC_46 | TC_46 |
 | security-key-003 | NEW-20 | — |
