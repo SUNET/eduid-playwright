@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | TEST_SPECIFICATION.md |
-| Version | 1.14, 2026-12-10 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011; forged IP on the other-device page: other-device-016) |
+| Version | 1.14, 2026-12-10 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011; forged IP on the other-device page: other-device-016; every service: api-012–api-014; step-up with an old login: api-015) |
 | System under test | eduID web front end and back end on **dev.eduid.se** (staging), front-end build `index.staging.js?15111f1a2c06cc09fd32` |
 | Test code | `tests/*.spec.ts` |
 | Related | [TEST_PROTOCOL.md](TEST_PROTOCOL.md) (results); the Java suite is in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests) |
@@ -348,6 +348,10 @@ Each test uses its own throw-away account: the limits lock real accounts on dev,
 | api-009 | NEW-70 | — |
 | api-010 | NEW-71 | — |
 | api-011 | NEW-72 | — |
+| api-012 | NEW-74 | — |
+| api-013 | NEW-75 | — |
+| api-014 | NEW-76 | — |
+| api-015 | NEW-77 | — |
 | brute-force-001 | Wrong e-mail codes in registration | 1 | Registration → three wrong six-digit codes | Codes 1–2: "E-postverifieringen misslyckades…"; code 3: "För många ogiltiga verifieringsförsök…", and the registration starts over at the method choice |
 | brute-force-002 | Wrong reset codes | 1 | Reset password → four wrong codes; then start a reset in a fresh browser; then log in | Codes 1–3: "Det gick inte att fortsätta…"; code 4: page "För många försök", no code boxes. The fresh browser gets the same lock (the lock belongs to the account). Login with the old password still works |
 | brute-force-003 | Wrong CAPTCHA | 2 | Registration → wrong CAPTCHA answer | Error message, and a **new** CAPTCHA image |
@@ -398,8 +402,12 @@ The dashboard backend is called directly with Playwright's `request`, using the 
 | api-009 | `legal_name` in a name request | 3 | POST `user/name` with `legal_name` | A clean answer (HTTP 200 with a result type), nothing stored. **Fails: DEF-21** (HTTP 500) |
 | api-010 | Verified names cannot be changed | 1 | `verifiedAccount`; POST `user/name` with other names | The names and the legal name stay (the answer says "saved": OBS-25) |
 | api-011 | Chosen given name | 2 | Given names "Anna Maria"; POST chosen given name "Mallory", "Anna Mallory", "Maria", "Anna Maria" | The first two refused (`pdata.chosen_given_name_invalid`), the last two saved |
+| api-012 | Every account service needs a session | 1 | Without logging in: the reading and changing calls of e-mail, security (password, deletion, security key), letter, ORCID, Ladok, eIDAS/BankID, Freja eID and SverigeID (`verify-identity`) | 401 "Authentication required" for each. Group management and Svipe ID are configured but not deployed on dev |
+| api-013 | CSRF before login | 1 | Signup (`accept-tou`) and reset password (`/`): POST without a token and with a made-up one; then `get-captcha` with the session's token. Login (`idp/next`) without a token | "Missing data for required field." / "CSRF failed to validate"; the valid token works (control) |
+| api-014 | CORS on every service host | 1 | Preflight from the app's origin and from `https://evil.example` to dashboard, signup, idp (login, reset password) and eid (eIDAS, SverigeID) endpoints | The app is allowed; the other site gets no `Access-Control-Allow-Origin` or `-Credentials` |
+| api-015 `@slow` | Step-up once the login is old | 1 | Right after login: `authn-status` for password change, deletion, adding a key, removing an identity, the MFA setting. Wait (real time, ~5 min) until the server reports each as stale; then change the password, delete the account, start a key registration, change the MFA setting | All `ok` after login; afterwards each refused with `authn_status.must-authenticate` (`stale`); the account is unchanged |
 
-Not covered: endpoints of other services (signup, idp, reset password, the proofing services), rate limits on the API, and checks of the `Origin` header (OBS-24).
+Not covered: rate limits on the API, and checks of the `Origin` header (OBS-24).
 
 ## 6. Traceability: Java suite → Playwright
 

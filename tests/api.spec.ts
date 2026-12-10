@@ -28,6 +28,13 @@ async function serviceUrls(request: APIRequestContext): Promise<Urls> {
   return { personalData: p.personal_data_service_url, security: p.security_service_url, letterProofing: p.letter_proofing_service_url };
 }
 
+/** All service URLs the app knows, from its own configuration. */
+async function appConfig(request: APIRequestContext): Promise<Record<string, string>> {
+  const response = await request.get(`${config.baseUrl}/services/jsconfig/config`);
+  expect(response.ok()).toBe(true);
+  return (await response.json()).payload;
+}
+
 async function userData(request: APIRequestContext, urls: Urls) {
   const response = await request.get(`${urls.personalData}all-user-data`);
   expect(response.status()).toBe(200);
@@ -210,5 +217,109 @@ test.describe('Backend API @security', () => {
       expect.soft(answer.type, valid).toBe('POST_PERSONAL_DATA_USER_NAME_SUCCESS');
       expect.soft((await storedNames(page.request, urls)).chosen_given_name, valid).toBe(valid);
     }
+  });
+
+  test('api-012 every account service answers 401 without a session', async ({ page }) => {
+    const c = await appConfig(page.request);
+    // One reading and the changing calls of each service that needs a logged-in user. BankID shares the eIDAS
+    // service (eid.<host>/saml/). Group management and Svipe ID are configured but not deployed on dev (404).
+    const calls: [string, string][] = [
+      ['GET', `${c.emails_service_url}all`],
+      ['POST', `${c.emails_service_url}new`],
+      ['POST', `${c.security_service_url}change-password/set-password`],
+      ['POST', `${c.security_service_url}terminate-account`],
+      ['POST', `${c.security_service_url}webauthn/register/begin`],
+      ['POST', `${c.letter_proofing_service_url}proofing`],
+      ['GET', c.orcid_service_url],
+      ['POST', `${c.orcid_service_url}connect-orcid`],
+      ['GET', c.ladok_service_url],
+      ['POST', `${c.ladok_service_url}link-user`],
+      ['POST', `${c.eidas_service_url}verify-identity`],
+      ['POST', `${c.bankid_service_url}verify-identity`],
+      ['POST', `${c.freja_eid_service_url}verify-identity`],
+      ['POST', `${c.oidceid_service_url}verify-identity`],
+    ];
+    for (const [method, url] of calls) {
+      const response = await page.request.fetch(url, { method, headers: APP_HEADERS, data: method === 'POST' ? {} : undefined });
+      expect.soft(response.status(), `${method} ${url}`).toBe(401);
+      expect.soft(await response.text(), `${method} ${url}`).toContain(AUTH_REQUIRED);
+    }
+  });
+
+  test('api-013 the services used before login refuse a missing or wrong CSRF token', async ({ page }) => {
+    const c = await appConfig(page.request);
+    const request = page.request;
+    // Each service hands out a session and a token on its first call, as the app does when the page opens.
+    const services = [
+      { name: 'signup', start: `${c.signup_service_url}state`, change: `${c.signup_service_url}accept-tou`, data: { tou_accepted: true, tou_version: '2016-v1' }, control: `${c.signup_service_url}get-captcha` },
+      { name: 'reset password', start: c.reset_password_service_url, change: c.reset_password_service_url, data: { email: 'nobody@dev.eduid.sunet.se' }, control: `${c.reset_password_service_url}get-captcha` },
+    ];
+    for (const service of services) {
+      const token = (await (await request.get(service.start)).json()).payload.csrf_token as string;
+      const missing = await (await request.post(service.change, { headers: APP_HEADERS, data: service.data })).json();
+      expect.soft(missing.payload?.error?.csrf_token, `${service.name}: no token`).toEqual([CSRF_MISSING]);
+      const wrong = await (await request.post(service.change, { headers: APP_HEADERS, data: { ...service.data, csrf_token: 'x'.repeat(40) } })).json();
+      expect.soft(wrong.payload?.error?.csrf_token, `${service.name}: wrong token`).toEqual([CSRF_INVALID]);
+      // Control: the session's own token is accepted, so the refusals above were the token.
+      const control = await (await request.post(service.control, { headers: APP_HEADERS, data: { csrf_token: token } })).json();
+      expect.soft(control.type, `${service.name}: valid token`).toMatch(/_SUCCESS$/);
+    }
+    // The login service checks the token before anything else.
+    const login = await (await request.post(c.login_next_url, { headers: APP_HEADERS, data: {} })).json();
+    expect.soft(login.payload?.error?.csrf_token, 'login: no token').toEqual([CSRF_MISSING]);
+  });
+
+  test('api-014 CORS on every service host lets the app in and turns another site away', async ({ page }) => {
+    const c = await appConfig(page.request);
+    const endpoints = [
+      `${c.emails_service_url}new`,
+      `${c.signup_service_url}accept-tou`,
+      c.reset_password_service_url,
+      c.login_next_url,
+      `${c.eidas_service_url}verify-identity`,
+      `${c.oidceid_service_url}verify-identity`,
+      `${c.freja_eid_service_url}verify-identity`,
+    ];
+    const preflight = (url: string, origin: string) =>
+      page.request.fetch(url, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type,x-requested-with' } });
+    for (const url of endpoints) {
+      expect.soft((await preflight(url, config.baseUrl)).headers()['access-control-allow-origin'], `${url}: the app`).toBe(config.baseUrl);
+      const foreign = (await preflight(url, FOREIGN_ORIGIN)).headers();
+      expect.soft(foreign['access-control-allow-origin'], `${url}: another site`).toBeUndefined();
+      expect.soft(foreign['access-control-allow-credentials'], `${url}: another site`).toBeUndefined();
+    }
+  });
+
+  test('api-015 once the login is old, protected actions demand a new login @slow', async ({ page, loggedInAccount }) => {
+    void loggedInAccount;
+    test.setTimeout(10 * 60_000);
+    const c = await appConfig(page.request);
+    const urls = await serviceUrls(page.request);
+    const csrf = async () => (await userData(page.request, urls)).csrf_token;
+    const authnStatus = async (frontendAction: string) =>
+      (await (await page.request.post(`${c.security_service_url}authn-status`, { headers: APP_HEADERS, data: { frontend_action: frontendAction, csrf_token: await csrf() } })).json())
+        .payload?.authn_status as string;
+    const mustAuthenticate = async (label: string, url: string, data: object) => {
+      const answer = await (await page.request.post(url, { headers: APP_HEADERS, data: { ...data, csrf_token: await csrf() } })).json();
+      expect.soft(answer.payload?.message, label).toBe('authn_status.must-authenticate');
+      expect.soft(answer.meta?.authn_status, label).toBe('stale');
+    };
+    const protectedActions = ['changepwAuthn', 'terminateAccountAuthn', 'addSecurityKeyAuthn', 'removeIdentity', 'changeSecurityPreferencesAuthn'];
+
+    // Right after login the login itself counts as the recent authentication.
+    for (const action of protectedActions) expect.soft(await authnStatus(action), `${action} right after login`).toBe('ok');
+
+    // A deliberate real-time wait, like other-device-015: the server's own clock decides. On dev a password change
+    // needs a new login after about 3 minutes, the other actions after about 5 (the backend default).
+    await expect.poll(() => authnStatus('changepwAuthn'), { timeout: 5 * 60_000, intervals: [15_000] }).toBe('stale');
+    await mustAuthenticate('change password', `${c.security_service_url}change-password/set-password`, { new_password: 'Xk3#vQ9!mLp2$wZr' });
+
+    await expect.poll(() => authnStatus('terminateAccountAuthn'), { timeout: 5 * 60_000, intervals: [15_000] }).toBe('stale');
+    await mustAuthenticate('delete the account', `${c.security_service_url}terminate-account`, {});
+    await mustAuthenticate('add a security key', `${c.security_service_url}webauthn/register/begin`, { authenticator: 'cross-platform' });
+    await mustAuthenticate('change the MFA setting', `${urls.personalData}preferences`, { always_use_security_key: false });
+
+    // Nothing was changed: the account still answers with the same session.
+    expect((await page.request.get(`${urls.personalData}all-user-data`)).status()).toBe(200);
   });
 });

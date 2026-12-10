@@ -370,7 +370,7 @@ The extra full runs for v1.1 exposed races in shared helpers that the original t
 * **The first draft checked `lang="sv"`,** but dev sets the full browser locale (`sv-SE`), so the check compares only the language part. Checked by hand in browsers with the locales sv-SE, en-GB and de-DE before DEF-16 was recorded.
 * **The `lang` check is its own test** (accessibility-033, `test.fail`), so that start-page-006 and dashboard-009 keep checking the switch itself instead of failing on DEF-16.
 
-### Added on 2026-12-10 (phone overflow check, false passes, cross-browser, API, code expiry, names, other device)
+### Added on 2026-12-10 (phone overflow check, false passes, cross-browser, API, code expiry, names, other device, all services, step-up)
 
 * **The horizontal-scroll check was blind on the Pixel 7** (`mobile` project). It compared `scrollWidth` with `window.innerWidth`, but mobile Chromium widens its layout viewport to fit content that is too wide, so `innerWidth` grew with the overflow. `expectNoHorizontalScroll()` now compares with the configured device width. All phone tests still pass with the stricter check; DEF-19 is found on both phones.
 * **mobile-014 depended on the tester's network:** the confirmation page shows the real IP address of device 1. The test now replaces it with a documentation address, and mobile-016 covers the long IPv6 case.
@@ -384,6 +384,7 @@ The extra full runs for v1.1 exposed races in shared helpers that the original t
 * **Code expiry and resend limits** (registration-014/015, account-016, reset-password-007): the lifetimes and limits were read from eduid-backend's settings and confirmed on dev (signup code 600 s, one e-mail per 300 s). The expiry of the reset code (2 h) and of the e-mail confirmation code (1 day) is not tested: the waits are too long. Restarting a reset in the same session skips the CAPTCHA.
 * **Names and identities** (api-010, api-011): checked that the names of a verified identity cannot be changed, that the chosen given name must be one of the given names, and (from the backend code) that verification replaces names set before it.
 * **Login with another device** (other-device-016): device 1 sent forged `X-Forwarded-For`, `X-Real-IP` and `Forwarded` headers; device 2 still showed the real address in Chromium, Firefox and WebKit. The remaining risk is social engineering (OBS-26).
+* **All services and step-up** (api-012–api-015): every account service answers 401 without a session, the services used before login check CSRF, and CORS lets only the app in on every host (dashboard, signup, idp, eid). Measured on dev: a password change needs a new login about 3 minutes after the login; deleting the account, adding a key, removing an identity and the MFA setting after about 5 minutes (the backend default). api-015 checks that each is refused once the server reports the login as stale.
 
 ## 6. Conclusion and recommendations
 
