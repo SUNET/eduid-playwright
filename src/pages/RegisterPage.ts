@@ -21,6 +21,8 @@ export class RegisterPage {
   get acceptTerms() { return this.page.locator('#accept-button'); }
   get cancelTerms() { return this.page.locator('#cancel-button'); }
   get codeAbort() { return this.page.locator('#response-code-abort-button'); }
+  /** Shown instead of the code boxes once the code has expired. */
+  get sendNewCode() { return this.page.locator('#send-new-code'); }
   get finished() { return this.page.locator('#finished-button'); }
   /** Sign-in method step: add a passkey on this device, or an external (USB) security key. */
   get addPasskey() { return this.page.locator('#security-webauthn-platform-button'); }

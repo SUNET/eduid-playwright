@@ -1,5 +1,6 @@
 import { APIRequestContext } from '@playwright/test';
 import { test, expect, freshBrowser } from '../src/fixtures';
+import { Account } from '../src/helpers/testdata';
 import { config } from '../src/config';
 
 /**
@@ -48,6 +49,16 @@ async function startInSwedish(request: APIRequestContext, urls: Urls): Promise<v
 
 async function expectStillSwedish(request: APIRequestContext, urls: Urls): Promise<void> {
   expect((await userData(request, urls)).language).toBe('sv');
+}
+
+/** The same call the Identity page makes for "Namn & visningsnamn". */
+async function postName(request: APIRequestContext, urls: Urls, names: Record<string, string>) {
+  return request.post(`${urls.personalData}user/name`, { data: { ...names, csrf_token: (await userData(request, urls)).csrf_token }, headers: APP_HEADERS });
+}
+
+async function storedNames(request: APIRequestContext, urls: Urls) {
+  const d = (await userData(request, urls)) as unknown as Record<string, string | undefined>;
+  return { given_name: d.given_name, surname: d.surname, chosen_given_name: d.chosen_given_name, legal_name: d.legal_name };
 }
 
 test.describe('Backend API @security', () => {
@@ -158,5 +169,46 @@ test.describe('Backend API @security', () => {
     expect(response.status()).toBe(401);
     expect(await response.text()).toContain(AUTH_REQUIRED);
     await replay.close();
+  });
+
+  test('api-009 a name request with legal_name gets a clean answer, not a server error [known defect DEF-21]', async ({ page, loggedInAccount }) => {
+    // The request schema accepts legal_name, but the handler does not take it: dev answers HTTP 500.
+    test.fail(true, 'DEF-21: POST user/name with legal_name answers HTTP 500');
+    const urls = await serviceUrls(page.request);
+    const before = await storedNames(page.request, urls);
+    const response = await postName(page.request, urls, { given_name: loggedInAccount.givenName, surname: loggedInAccount.surName, legal_name: 'Mallory Fraudster' });
+    expect(await storedNames(page.request, urls)).toEqual(before); // nothing is stored either way
+    expect(response.status()).toBe(200);
+    expect((await response.json()).type).toMatch(/^POST_PERSONAL_DATA_USER_NAME_/);
+  });
+
+  test('api-010 the names of a verified identity cannot be changed', async ({ page, app, verifiedAccount }) => {
+    await app.start.openLogin();
+    await app.login.loginToDashboard(verifiedAccount.email, verifiedAccount.password);
+    const urls = await serviceUrls(page.request);
+    const before = await storedNames(page.request, urls);
+    expect(before.legal_name).toBe(`${before.given_name} ${before.surname}`);
+
+    const response = await postName(page.request, urls, { given_name: 'Mallory', surname: 'Fraudster' });
+    expect(response.status()).toBe(200);
+    // OBS-25: the answer says "saved" (POST_PERSONAL_DATA_USER_NAME_SUCCESS) although the names are kept.
+    expect(await storedNames(page.request, urls)).toEqual(before);
+  });
+
+  test('api-011 the chosen given name must be one of the given names', async ({ page, loggedInAccount }) => {
+    const urls = await serviceUrls(page.request);
+    const person: Pick<Account, 'givenName' | 'surName'> = { givenName: 'Anna Maria', surName: loggedInAccount.surName };
+    const names = (chosen: string) => ({ given_name: person.givenName, surname: person.surName, chosen_given_name: chosen });
+
+    for (const invalid of ['Mallory', 'Anna Mallory']) {
+      const answer = await (await postName(page.request, urls, names(invalid))).json();
+      expect.soft(answer.type, invalid).toBe('POST_PERSONAL_DATA_USER_NAME_FAIL');
+      expect.soft(answer.payload?.message, invalid).toBe('pdata.chosen_given_name_invalid');
+    }
+    for (const valid of ['Maria', 'Anna Maria']) {
+      const answer = await (await postName(page.request, urls, names(valid))).json();
+      expect.soft(answer.type, valid).toBe('POST_PERSONAL_DATA_USER_NAME_SUCCESS');
+      expect.soft((await storedNames(page.request, urls)).chosen_given_name, valid).toBe(valid);
+    }
   });
 });

@@ -8,6 +8,9 @@ blob-report/
 /playwright/.cache/
 .auth/
 
+# Local-only specs (not committed)
+*.local.spec.ts
+
 # Secrets (keep the example)
 .env
 .env.*
