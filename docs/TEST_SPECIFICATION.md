@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | TEST_SPECIFICATION.md |
-| Version | 1.14, 2026-12-10 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011; forged IP on the other-device page: other-device-016; every service: api-012–api-014; step-up with an old login: api-015) |
+| Version | 1.15, 2026-12-11 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011; forged IP on the other-device page: other-device-016; every service: api-012–api-014; step-up with an old login: api-015; 1.15, 2026-12-11: ORCID and ESI (Ladok) linking, linking-001–linking-005; scan of the ESI list, accessibility-034) |
 | System under test | eduID web front end and back end on **dev.eduid.se** (staging), front-end build `index.staging.js?15111f1a2c06cc09fd32` |
 | Test code | `tests/*.spec.ts` |
 | Related | [TEST_PROTOCOL.md](TEST_PROTOCOL.md) (results); the Java suite is in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests) |
@@ -21,6 +21,7 @@ The goal is to verify, end to end and automatically, that an eduID user can crea
 * Verifying security keys with Freja+ and eIDAS; eIDAS as second factor at login and in reset password
 * Security keys
 * Account settings: e-mail addresses, language, password change, delete account
+* ORCID and ESI (Ladok) linking, as far as dev allows (see §5.17)
 * Reset password
 * Help pages
 * The browser support notice (missing browser features or WebAuthn)
@@ -35,7 +36,7 @@ The goal is to verify, end to end and automatically, that an eduID user can crea
 * Real Freja eID ("Most countries" and the Freja eID key option): it needs the mobile app, so only the hand-over to the Freja eID service is tested.
 * SWAMID, DNP and other external service providers
 * The support tool
-* ORCID and Ladok linking
+* Completing an ORCID or ESI link: it needs an ORCID sandbox account, and dev's Ladok has no data for the test persons
 * Native mobile apps (Appium)
 * Load tests (`loadtests/` stays JMeter/Locust)
 
@@ -303,6 +304,7 @@ Every scan: axe-core with the WCAG 2.0/2.1 A and AA rules. *Serious* and *critic
 | accessibility-031 | Registration step 1 with the keyboard only (2.1.1) | 2 |
 | accessibility-032 | The key-name dialog focuses its input (2.4.3). **Fails: DEF-10** | 3 |
 | accessibility-033 | `<html lang>` follows the language switch (3.1.1): `sv…` on Swedish pages, `en…` on English pages. **Fails: DEF-16** | 2 |
+| accessibility-034 | Account: the open ESI university list and the refusal; the list's combobox is a known issue (DEF-11) | 3 |
 
 Not automated (manual review needed): 200% zoom and text spacing, screen-reader reading order and announcements beyond K2, meaningful alt texts and link texts, and the remaining WCAG criteria that tools cannot judge.
 
@@ -337,21 +339,6 @@ Each test uses its own throw-away account: the limits lock real accounts on dev,
 
 | ID | Title | P | Steps | Expected |
 |---|---|---|---|---|
-| api-001 | NEW-57 | — |
-| api-002 | NEW-58 | — |
-| api-003 | NEW-59 | — |
-| api-004 | NEW-60 | — |
-| api-005 | NEW-61 | — |
-| api-006 | NEW-62 | — |
-| api-007 | NEW-63 | — |
-| api-008 | NEW-64 | — |
-| api-009 | NEW-70 | — |
-| api-010 | NEW-71 | — |
-| api-011 | NEW-72 | — |
-| api-012 | NEW-74 | — |
-| api-013 | NEW-75 | — |
-| api-014 | NEW-76 | — |
-| api-015 | NEW-77 | — |
 | brute-force-001 | Wrong e-mail codes in registration | 1 | Registration → three wrong six-digit codes | Codes 1–2: "E-postverifieringen misslyckades…"; code 3: "För många ogiltiga verifieringsförsök…", and the registration starts over at the method choice |
 | brute-force-002 | Wrong reset codes | 1 | Reset password → four wrong codes; then start a reset in a fresh browser; then log in | Codes 1–3: "Det gick inte att fortsätta…"; code 4: page "För många försök", no code boxes. The fresh browser gets the same lock (the lock belongs to the account). Login with the old password still works |
 | brute-force-003 | Wrong CAPTCHA | 2 | Registration → wrong CAPTCHA answer | Error message, and a **new** CAPTCHA image |
@@ -408,6 +395,20 @@ The dashboard backend is called directly with Playwright's `request`, using the 
 | api-015 `@slow` | Step-up once the login is old | 1 | Right after login: `authn-status` for password change, deletion, adding a key, removing an identity, the MFA setting. Wait (real time, ~5 min) until the server reports each as stale; then change the password, delete the account, start a key registration, change the MFA setting | All `ok` after login; afterwards each refused with `authn_status.must-authenticate` (`stale`); the account is unchanged |
 
 Not covered: rate limits on the API, and checks of the `Origin` header (OBS-24).
+
+### 5.17 ORCID and ESI linking (`linking.spec.ts`)
+
+The account page links the account with ORCID (OpenID Connect against `sandbox.orcid.org`) and with ESI, the European Student Identifier that eduID fetches from Ladok for the chosen university. On dev, neither can be completed: ORCID needs a sandbox account, and dev's Ladok has no data for the test persons. The tests cover everything up to that point, and eduID's handling of answers it did not ask for.
+
+| ID | Title | P | Steps | Expected |
+|---|---|---|---|---|
+| linking-001 (sv/en) | ESI without a verified identity | 2 | Fresh account → Konto → turn on "Länka ditt ESI"; open the university list; choose the first; reload | The list equals the names from `ladok/universities` in the page language; "Du behöver verifiera ditt svenska personnummer…"; nothing stored, the switch is off after the reload |
+| linking-002 | ESI for a verified identity without Ladok data | 2 | Account verified with Freja+ → Konto → ESI → choose a university | `link-user` answers `ladok.no-data-for-user`; "Ingen ESI-information om dig hittades i Ladok…"; nothing stored |
+| linking-003 `@security` | Ladok service checks | 2 | `link-user` directly: unverified account with a real university; verified account with an unknown name, `../gu` and an empty name | `ladok.no-verified-nin`; `ladok.missing-university` for each; nothing stored |
+| linking-004 | ORCID hand-over | 2 | Konto → "Länka ORCID konto", twice (the ORCID page is stubbed) | Each time an authorization request to `sandbox.orcid.org/oauth/authorize`: `response_type=code`, `scope=openid`, a client id, `redirect_uri` = eduID's `orcid/authorization-response`, a state and a nonce of at least 20 characters, both new for each attempt |
+| linking-005 `@security` | Unsolicited ORCID answers | 1 | Start a link (session has a state); call `authorization-response` with the state changed, a made-up state with a code, a made-up state with `error=access_denied`, and nothing | Each ends on eduID's error page: `ctx=oidc_response_unsolicited`, the last `oidc_response_fail`; no ORCID on the account |
+
+Not covered: a completed link and unlinking it in the UI (dev cannot complete one); whether ORCID accepts eduID's client and redirect URI (sandbox ORCID only checks after its sign-in).
 
 ## 6. Traceability: Java suite → Playwright
 
@@ -487,6 +488,7 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | accessibility-031 | WCAG_K3 | — |
 | accessibility-032 | WCAG_K4 | — |
 | accessibility-033 | — (new in v1.11) | — |
+| accessibility-034 | NEW-83 | — |
 | account-001 | TC_1.8 | TC_1 |
 | account-002 | TC_9 | TC_9 |
 | account-003 | TC_14 | TC_14 |
@@ -503,6 +505,21 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | account-014 | TC_22 | TC_22 |
 | account-015 | TC_33 | TC_33 |
 | account-016 | NEW-67 | — |
+| api-001 | NEW-57 | — |
+| api-002 | NEW-58 | — |
+| api-003 | NEW-59 | — |
+| api-004 | NEW-60 | — |
+| api-005 | NEW-61 | — |
+| api-006 | NEW-62 | — |
+| api-007 | NEW-63 | — |
+| api-008 | NEW-64 | — |
+| api-009 | NEW-70 | — |
+| api-010 | NEW-71 | — |
+| api-011 | NEW-72 | — |
+| api-012 | NEW-74 | — |
+| api-013 | NEW-75 | — |
+| api-014 | NEW-76 | — |
+| api-015 | NEW-77 | — |
 | brute-force-001 | TC_82 | TC_82 |
 | brute-force-002 | NEW-46 | — |
 | brute-force-003 | NEW-47 | — |
@@ -552,6 +569,11 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | identity-002 | TC_41 | TC_41 |
 | identity-003 | TC_41b | TC_41 |
 | identity-004 | NEW-22 | — |
+| linking-001 | NEW-78 | — |
+| linking-002 | NEW-79 | — |
+| linking-003 | NEW-80 | — |
+| linking-004 | NEW-81 | — |
+| linking-005 | NEW-82 | — |
 | login-001 | TC_1.3 | TC_1 |
 | login-002 | TC_10 | TC_10 |
 | login-003 | NEW-04 | — |
