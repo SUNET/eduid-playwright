@@ -193,7 +193,7 @@ export const texts = {
       suggestedHeading: 'Återställ lösenord: Föreslaget lösenord',
       completedHeading: 'Återställ lösenord: Slutfört',
       sendEmail: 'Skicka e-post',
-      userNotFound: 'Användaren hittades inte. Vänligen försök igen.',
+      resetNeutralMessage: 'Om det finns en användare med den epostadressen, skickas ett mail med instruktioner.',
       extraSecurityHeading: 'Återställ lösenord: Verifieringsmetod',
       enterCodeLink: 'Använd din kod',
       enterCodeHeading: 'Återställ lösenord: Ange e-postkod',
@@ -452,7 +452,7 @@ export const texts = {
       enterCodeLead: 'Enter the email address that the code was sent to, and the code from the email.',
       enterCodeMissingEmail: 'Enter the email address that the code was sent to.',
       sendEmail: 'Send email',
-      userNotFound: 'User not found. Please try again.',
+      resetNeutralMessage: 'If the address is registered, a message with instructions to reset the password will be sent.',
     },
     notFound: { heading: 'Page not found', link: 'Go to eduID' },
     browserSupport: {

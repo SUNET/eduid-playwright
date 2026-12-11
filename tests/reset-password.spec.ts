@@ -62,10 +62,13 @@ test.describe('Reset password', () => {
     await expect(page.locator('#login-form-button')).toBeVisible();
   });
 
-  test('reset-password-005 reset password for a non-existing email address', async ({ page, app }) => {
+  test('reset-password-005 an unknown email address gets a neutral message that does not confirm whether it is registered @security', async ({ page, app }) => {
     await startReset(page, app, `no-such-user-${Date.now()}@dev.eduid.sunet.se`);
-    // Observation OBS-02: this message tells an attacker which addresses are registered.
-    await expect(page.getByText(texts.sv.resetPassword.userNotFound)).toBeVisible();
+    // OBS-02 (fixed): the page used to answer "Användaren hittades inte", which revealed which
+    // addresses are registered. It now gives the same neutral message for an unknown address.
+    await expect(page.getByText(texts.sv.resetPassword.resetNeutralMessage)).toBeVisible();
+    // The old enumerating wording is gone.
+    await expect(page.getByText('hittades inte')).toHaveCount(0);
   });
 
   test('reset-password-007 starting over within 5 minutes sends no new code, and the first code still works', async ({ page, app, account }) => {

@@ -183,7 +183,7 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | reset-password-002 | Reset without extra security | 1 | E-mail → CAPTCHA → code → suggested password → done | Old password rejected, new password works |
 | reset-password-003 | Wrong reset code | 1 | Code `000000` | "Det gick inte att fortsätta återställningen…"; no password form |
 | reset-password-004 | Cancel reset | 3 | Cancel | Back on the login page |
-| reset-password-005 | Unknown e-mail | 2 | Non-existent e-mail | "Användaren hittades inte…" (OBS-02: reveals whether an account exists) |
+| reset-password-005 | Unknown e-mail | 2 | Non-existent e-mail | Neutral message, no "hittades inte" (OBS-02 fixed: does not reveal whether an account exists) |
 | reset-password-006 | Back-doors closed | 1 | Call all 4 `get-code` endpoints without the cookie | No 2xx response and no code |
 | reset-password-007 | Starting over within 5 minutes | 2 | Start a reset; Avbryt; start again (no CAPTCHA the second time); enter the first code | No new code is sent (the code is unchanged); the first code still works and the reset completes |
 | reset-password-008 (sv/en) | The "enter code" page | 2 | Reset start → "Använd din kod"; six digits and Enter without an address | Link text, heading and lead; "Ange e-postadressen som koden skickats till."; no request is sent |
