@@ -433,6 +433,7 @@ The last two UI gaps from the JavaScript coverage are closed (`PersonalDataForm`
 * **The six code boxes** (reset-password-011/012):
   * **Backspace** steps back from an empty box and erases a filled one, so a mistyped code can be corrected.
   * **Pasting** a six-digit code into the first box fills all six. A pasted code does not auto-submit (typing the last digit does), so the paste is checked on the "enter code" page, which has an explicit "Fortsätt" button. Driving the system clipboard is reliable only in Chromium, where coverage is measured, so that test is Chromium-only.
+* **Re-proofing a verified identity is safe** (identity-007, `@security`): on an account already verified with Freja+ (person A), re-running the Freja+ proofing through the hidden `verify-identity` call and authenticating at the reference IdP as a different person B does not replace A — the account keeps A's number and names. This is the Swedish-path sibling of the eIDAS finding that the developer accepted as intended (see the private report, finding 1); here the behaviour is correct, so it is kept as a positive regression test rather than a finding.
 
 ## 6. Conclusion and recommendations
 

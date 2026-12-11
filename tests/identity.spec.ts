@@ -1,14 +1,29 @@
+import { APIRequestContext } from '@playwright/test';
 import { test, expect, verifyIdentityWithFreja } from '../src/fixtures';
 import { config } from '../src/config';
 import { LANGS, texts } from '../src/i18n';
 import { addNinCookie, codes } from '../src/helpers/codes';
+import { randomPerson } from '../src/helpers/testdata';
 import { errorNotification, fillStable, setLanguage } from '../src/helpers/ui';
 
-/** The personal-data service's view of the logged-in user. */
-async function userNames(request: import('@playwright/test').APIRequestContext) {
+const APP_HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
+
+/** The personal-data service's view of the logged-in user, with the CSRF token and verified number. */
+async function userNames(request: APIRequestContext) {
   const cfg = (await (await request.get(`${config.baseUrl}/services/jsconfig/config`)).json()).payload;
   const p = (await (await request.get(`${cfg.personal_data_service_url}all-user-data`)).json()).payload;
-  return { given_name: p.given_name as string, surname: p.surname as string, chosen_given_name: p.chosen_given_name as string | undefined };
+  return {
+    given_name: p.given_name as string,
+    surname: p.surname as string,
+    chosen_given_name: p.chosen_given_name as string | undefined,
+    csrf_token: p.csrf_token as string,
+    nin: p.identities?.nin as { number: string; verified: boolean } | undefined,
+  };
+}
+
+/** The SAML service that the Freja+ (and eIDAS/BankID) identity proofing posts to. */
+async function samlServiceUrl(request: APIRequestContext): Promise<string> {
+  return (await (await request.get(`${config.baseUrl}/services/jsconfig/config`)).json()).payload.bankid_service_url as string;
 }
 
 test.describe('Identity page', () => {
@@ -138,5 +153,42 @@ test.describe('Names of a verified identity', () => {
     const official = await userNames(page.request);
     await expect(app.identity.shownGivenName).toHaveText(official.given_name);
     await expect(app.identity.shownSurname).toHaveText(official.surname);
+  });
+});
+
+test.describe('Re-proofing a verified identity', () => {
+  test('identity-007 a verified Swedish identity is not replaced by a second Freja+ proofing as another person @security', async ({ page, app, loggedInAccount }) => {
+    test.setTimeout(3 * 60_000);
+    const saml = await samlServiceUrl(page.request);
+
+    // Person A is verified with Freja+ at the reference IdP.
+    await verifyIdentityWithFreja(page, loggedInAccount);
+    const before = await userNames(page.request);
+    expect(before.nin?.verified).toBe(true);
+    await page.goto('/identity');
+    await expect(app.identity.verifiedNin).toBeVisible();
+    await expect(app.identity.verifyOptions).toHaveCount(0); // the UI no longer offers a new proofing
+
+    // Start a fresh Freja+ proofing with the call the UI hides, and authenticate as a different person B.
+    const b = randomPerson();
+    expect(b.identityNumber).not.toBe(before.nin?.number);
+    const start = await (await page.request.post(`${saml}verify-identity`, {
+      headers: APP_HEADERS,
+      data: { method: 'freja', frontend_action: 'verifyIdentity', csrf_token: before.csrf_token },
+    })).json();
+    const location = start.payload?.location as string | undefined;
+    if (location) {
+      // The IdP may well authenticate B; the point is that the backend must not apply B to this account.
+      await addNinCookie(page.context(), b.identityNumber);
+      await page.goto(location);
+      await app.refIdp.authenticateAs(b).catch(() => undefined);
+      await page.waitForLoadState('networkidle').catch(() => undefined);
+    }
+
+    // The account still describes person A only: B's number and names did not replace A's.
+    const after = await userNames(page.request);
+    expect(after.nin?.number).toBe(before.nin?.number);
+    expect(after.given_name).toBe(before.given_name);
+    expect(after.surname).toBe(before.surname);
   });
 });
