@@ -14,6 +14,7 @@ import { OtherDevicePage } from './pages/OtherDevicePage';
 import { RefIdpPage } from './pages/RefIdpPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { StartPage } from './pages/StartPage';
+import { coverageEnabled, flushJsCoverage, saveJsCoverage, startJsCoverage } from './helpers/jsCoverage';
 
 export class App {
   readonly start: StartPage;
@@ -146,6 +147,8 @@ type TestFixtures = {
 };
 
 type WorkerFixtures = {
+  /** With COVERAGE=1: writes the worker's JavaScript coverage when the worker ends (see helpers/jsCoverage.ts). */
+  jsCoverageFlush: void;
   /** One account per worker for read-only tests (labels, navigation). Never change its state. */
   sharedAccount: Account;
 };
@@ -169,6 +172,13 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     }
   },
 
+  page: async ({ page, browserName }, use, testInfo) => {
+    if (!coverageEnabled(browserName)) return use(page);
+    await startJsCoverage(page);
+    await use(page);
+    await saveJsCoverage(page, testInfo);
+  },
+
   app: async ({ page }, use) => {
     await use(new App(page));
   },
@@ -187,6 +197,14 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     await setLanguage(page, 'sv');
     await use(account);
   },
+
+  jsCoverageFlush: [
+    async ({ browserName }, use, workerInfo) => {
+      await use();
+      if (coverageEnabled(browserName)) flushJsCoverage(workerInfo.project.name, workerInfo.workerIndex);
+    },
+    { scope: 'worker', auto: true },
+  ],
 
   sharedAccount: [
     async ({ browser }, use) => {
