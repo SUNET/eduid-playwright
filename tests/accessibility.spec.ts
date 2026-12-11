@@ -342,6 +342,30 @@ test.describe('WCAG 2.1 AA: dialogs and filled-in states', () => {
     void loggedInAccount;
   });
 
+  test('accessibility-035 registration with a digital ID: "identity already registered" dialog and the e-mail step', async ({ page, app, verifiedAccount }, testInfo) => {
+    await addNinCookie(page.context(), verifiedAccount.identityNumber);
+    await app.register.open();
+    await app.register.withFreja.click();
+    await app.refIdp.authenticateAs(verifiedAccount);
+    await expect(app.register.collisionAccept).toBeVisible({ timeout: 20_000 });
+    await step(page, testInfo, 'register-collision');
+    await app.register.collisionAccept.click();
+    await expect(app.register.email).toBeVisible();
+    await step(page, testInfo, 'register-identity-email');
+  });
+
+  test('accessibility-036 reset password: the "enter code" page, also with the missing-address message', async ({ page, app }, testInfo) => {
+    await app.start.openLogin();
+    await app.login.forgotPassword.click();
+    await app.resetPassword.enterCodeLink.click();
+    await expect(app.resetPassword.codeEmailInput).toBeVisible();
+    await step(page, testInfo, 'reset-enter-code');
+    for (let i = 0; i < 6; i++) await page.locator(`[id="v[${i}]"]`).fill(String(i + 1));
+    await page.locator('[id="v[5]"]').press('Enter');
+    await expect(app.resetPassword.codeEmailMissing).toBeVisible();
+    await step(page, testInfo, 'reset-enter-code@error');
+  });
+
   test('accessibility-021 security: name-key dialog, verify-key dialog, a listed key, security-check dialog', async ({ page, app, loggedInAccount }, testInfo) => {
     void loggedInAccount;
     await VirtualAuthenticator.attach(page);

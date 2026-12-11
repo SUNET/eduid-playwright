@@ -1,10 +1,11 @@
 import { Page } from '@playwright/test';
 import { App, freshBrowser, freshBrowserWithKey, test, expect, verifyIdentityWithFreja, verifyKeyWithFreja } from '../src/fixtures';
 import { LANGS, texts } from '../src/i18n';
-import { Account, Person } from '../src/helpers/testdata';
+import { Account } from '../src/helpers/testdata';
 import { addNinCookie, codes } from '../src/helpers/codes';
 import { enterSixDigitCode, fillStable, setLanguage } from '../src/helpers/ui';
 import { VirtualAuthenticator } from '../src/helpers/webauthn';
+import { expectIdentityNotVerified, expectIdentityVerified } from '../src/helpers/flows';
 
 /*
  * Freja+ on dev goes to the Sweden Connect reference IdP, where the test types the
@@ -25,24 +26,6 @@ async function requestPasswordReset(page: Page, app: App, account: Account): Pro
   await app.register.solveCaptcha();
   await enterSixDigitCode(page, await codes.resetPassword(page.context(), account.eppn!));
 }
-
-async function expectIdentityVerified(app: App, account: Person): Promise<void> {
-  await app.header.goTo('start');
-  await expect(app.dashboard.statusOverview).toContainText(texts.sv.dashboard.verifiedIdentity);
-  await app.header.goTo('identity');
-  await expect(app.identity.verifiedNin).toContainText(account.identityNumber.slice(0, 8) + '****');
-  await expect(app.identity.verifyOptions).toHaveCount(0);
-}
-
-async function expectIdentityNotVerified(app: App): Promise<void> {
-  await app.header.goTo('start');
-  await expect(app.dashboard.statusOverview).toContainText(texts.sv.dashboard.verifyIdentity);
-  await expect(app.dashboard.statusOverview).not.toContainText(texts.sv.dashboard.verifiedIdentity);
-  await app.header.goTo('identity');
-  await expect(app.identity.verifyOptions).toBeVisible();
-  await expect(app.identity.removeVerifiedNin).toHaveCount(0);
-}
-
 
 test.describe('Verify identity with Freja+', () => {
   for (const lang of LANGS) {

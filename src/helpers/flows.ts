@@ -1,6 +1,7 @@
 import { Browser, expect } from '@playwright/test';
 import { App, freshBrowser } from '../fixtures';
-import { Account } from './testdata';
+import { texts } from '../i18n';
+import { Account, Person } from './testdata';
 
 /** "Log in with another device", device 1 without a remembered user: opens "Annan enhet". */
 export async function startOtherDeviceAnonymous(app: App): Promise<void> {
@@ -28,4 +29,23 @@ export async function openOnDevice2(browser: Browser, device1: App) {
   await device2.page.goto(url);
   await expect(device2.app.otherDevice.proceed).toBeVisible();
   return device2;
+}
+
+/** Dashboard and identity page show the person's national ID number as verified. */
+export async function expectIdentityVerified(app: App, account: Person): Promise<void> {
+  await app.header.goTo('start');
+  await expect(app.dashboard.statusOverview).toContainText(texts.sv.dashboard.verifiedIdentity);
+  await app.header.goTo('identity');
+  await expect(app.identity.verifiedNin).toContainText(account.identityNumber.slice(0, 8) + '****');
+  await expect(app.identity.verifyOptions).toHaveCount(0);
+}
+
+/** Dashboard and identity page offer verification; no verified national ID number. */
+export async function expectIdentityNotVerified(app: App): Promise<void> {
+  await app.header.goTo('start');
+  await expect(app.dashboard.statusOverview).toContainText(texts.sv.dashboard.verifyIdentity);
+  await expect(app.dashboard.statusOverview).not.toContainText(texts.sv.dashboard.verifiedIdentity);
+  await app.header.goTo('identity');
+  await expect(app.identity.verifyOptions).toBeVisible();
+  await expect(app.identity.removeVerifiedNin).toHaveCount(0);
 }

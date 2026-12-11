@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | TEST_SPECIFICATION.md |
-| Version | 1.15, 2026-12-11 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011; forged IP on the other-device page: other-device-016; every service: api-012–api-014; step-up with an old login: api-015; 1.15, 2026-12-11: ORCID and ESI (Ladok) linking, linking-001–linking-005; scan of the ESI list, accessibility-034) |
+| Version | 1.16, 2026-12-11 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011; forged IP on the other-device page: other-device-016; every service: api-012–api-014; step-up with an old login: api-015; 1.15, 2026-12-11: ORCID and ESI (Ladok) linking, linking-001–linking-005; scan of the ESI list, accessibility-034; 1.16: registration with a digital ID, registration-017–019; reset code in another browser, reset-password-008–010; scans accessibility-035/036) |
 | System under test | eduID web front end and back end on **dev.eduid.se** (staging), front-end build `index.staging.js?15111f1a2c06cc09fd32` |
 | Test code | `tests/*.spec.ts` |
 | Related | [TEST_PROTOCOL.md](TEST_PROTOCOL.md) (results); the Java suite is in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests) |
@@ -15,7 +15,7 @@ The goal is to verify, end to end and automatically, that an eduID user can crea
 **In scope**
 
 * Start page, login (password, passkey, MFA with a security key, other device, remember me)
-* Registration with e-mail
+* Registration with e-mail, and with a digital ID (Freja+ through the reference IdP, eIDAS)
 * Dashboard and navigation
 * Identity (letter proofing, Freja+ through the reference IdP, eIDAS through test country XA, removing a verified identity, names)
 * Verifying security keys with Freja+ and eIDAS; eIDAS as second factor at login and in reset password
@@ -138,6 +138,9 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | registration-014 (sv/en) | The signup code expires | 2 | Code step with a fake clock; move it 10 min 5 s ahead | The code boxes are gone; "Koden som skickades till … är inte längre giltig.", "Klicka på länken för att beställa en ny kod." and "Skicka mig en ny kod" |
 | registration-015 `@slow` | A new code after real expiry | 2 | Code step; wait for the page's own 10-minute countdown (real time, ~10 min); "Skicka mig en ny kod"; enter the old code, then the new one | A new code is issued; the old code is refused ("E-postverifieringen misslyckades"); the new code leads to the sign-in method step |
 | registration-016 | Correct the address after cancel | 2 | Name, e-mail → CAPTCHA → terms → Avbryt at the code step → Visa formulär | The name and e-mail fields are shown again. **Fails: DEF-20** |
+| registration-017 | Register with a Freja+ identity another account holds | 1 | Account A verified with Freja+ as person P → in a new browser: Skapa eduID → Freja+ → reference IdP as P → "Fortsätt med nytt konto" → e-mail → terms → code → suggested password → log in; then log in as A | Dialog "Identitet redan bekräftad" says the identity moves. E-mail step: "Din identitet har verifierats", P's names filled in and read-only, no CAPTCHA. New account: P's number verified, P's names. A: no verified identity |
+| registration-018 (en) | Close the "identity already registered" dialog | 2 | As registration-017 in an English browser, but close the dialog; then log in as A | English dialog texts; back on the method choice, no e-mail step; A keeps the verified identity |
+| registration-019 | Register with eIDAS | 2 | Skapa eduID → eIDAS → test country XA (the worker's person) → (move the identity if an earlier test holds it) → e-mail → terms → code → password → log in | E-mail step shows the person's names; the account has a verified eIDAS identity and the person's names |
 | registration-012 | HTML/script in name | 1 | First name `<b>…<img onerror>` | Shown as literal text; no element injected; no script run |
 
 ### 5.4 Dashboard, navigation, access control (`dashboard.spec.ts`)
@@ -183,6 +186,9 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | reset-password-005 | Unknown e-mail | 2 | Non-existent e-mail | "Användaren hittades inte…" (OBS-02: reveals whether an account exists) |
 | reset-password-006 | Back-doors closed | 1 | Call all 4 `get-code` endpoints without the cookie | No 2xx response and no code |
 | reset-password-007 | Starting over within 5 minutes | 2 | Start a reset; Avbryt; start again (no CAPTCHA the second time); enter the first code | No new code is sent (the code is unchanged); the first code still works and the reset completes |
+| reset-password-008 (sv/en) | The "enter code" page | 2 | Reset start → "Använd din kod"; six digits and Enter without an address | Link text, heading and lead; "Ange e-postadressen som koden skickats till."; no request is sent |
+| reset-password-009 | Finish a reset in another browser | 1 | Start a reset in browser A; in browser B: "Använd din kod", address + code → suggested password; log in in A | B reaches the password step and completes; the new password works |
+| reset-password-010 `@security` | A code works only with its own address | 1 | Start a reset for account X; in another browser enter X's code with another registered address and with an unknown one; then with X's address | "Det gick inte att fortsätta återställningen…" for both, no password step; with X's address the code still works |
 
 ### 5.7 Security keys and passkeys (`security-key.spec.ts`, Chromium only)
 | ID | Title | P | Steps | Expected |
@@ -305,6 +311,8 @@ Every scan: axe-core with the WCAG 2.0/2.1 A and AA rules. *Serious* and *critic
 | accessibility-032 | The key-name dialog focuses its input (2.4.3). **Fails: DEF-10** | 3 |
 | accessibility-033 | `<html lang>` follows the language switch (3.1.1): `sv…` on Swedish pages, `en…` on English pages. **Fails: DEF-16** | 2 |
 | accessibility-034 | Account: the open ESI university list and the refusal; the list's combobox is a known issue (DEF-11) | 3 |
+| accessibility-035 | Registration with a digital ID: the "identity already registered" dialog and the e-mail step | 2 |
+| accessibility-036 | Reset password: the "enter code" page, also with the missing-address message | 2 |
 
 Not automated (manual review needed): 200% zoom and text spacing, screen-reader reading order and announcements beyond K2, meaningful alt texts and link texts, and the remaining WCAG criteria that tools cannot judge.
 
@@ -489,6 +497,8 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | accessibility-032 | WCAG_K4 | — |
 | accessibility-033 | — (new in v1.11) | — |
 | accessibility-034 | NEW-83 | — |
+| accessibility-035 | NEW-90 | — |
+| accessibility-036 | NEW-91 | — |
 | account-001 | TC_1.8 | TC_1 |
 | account-002 | TC_9 | TC_9 |
 | account-003 | TC_14 | TC_14 |
@@ -635,6 +645,9 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | registration-014 | NEW-65 | — |
 | registration-015 | NEW-66 | — |
 | registration-016 | NEW-69 | — |
+| registration-017 | NEW-84 | — |
+| registration-018 | NEW-85 | — |
+| registration-019 | NEW-86 | — |
 | reset-password-001 | TC_23.1 | TC_23 |
 | reset-password-002 | TC_23 | TC_23 |
 | reset-password-003 | NEW-18 | — |
@@ -642,6 +655,9 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | reset-password-005 | TC_26 | TC_26 |
 | reset-password-006 | TC_25 | TC_25 |
 | reset-password-007 | NEW-68 | — |
+| reset-password-008 | NEW-87 | — |
+| reset-password-009 | NEW-88 | — |
+| reset-password-010 | NEW-89 | — |
 | security-key-001 | TC_46.1 | TC_46 |
 | security-key-002 | TC_46 | TC_46 |
 | security-key-003 | NEW-20 | — |

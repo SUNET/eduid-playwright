@@ -32,6 +32,13 @@ export class RegisterPage {
   get shownEmail() { return this.page.locator('#user-email'); }
   get shownPassword() { return this.page.locator('#user-password'); }
   get stepIndicator() { return this.page.locator('section.step-indicator > div'); }
+  /** "Med digitalt ID": register with an identity instead of name and e-mail. */
+  get withFreja() { return this.page.locator('#signup-freja'); }
+  get withEidas() { return this.page.locator('#signup-eidas'); }
+  /** Shown when the identity already belongs to an account: "Fortsätt med nytt konto" moves it to the new one. */
+  get collisionDialog() { return this.page.locator('#account-collision-modal'); }
+  get collisionAccept() { return this.page.locator('#account-collision-modal-accept-button'); }
+  get collisionClose() { return this.page.locator('#account-collision-modal-close-button'); }
   readonly password: PasswordForm;
 
   constructor(private readonly page: Page) {
@@ -88,6 +95,23 @@ export class RegisterPage {
     await this.acceptTerms.click();
     await this.verifyEmailCode(email);
     return { person, email };
+  }
+
+  /**
+   * The rest of a registration with a digital ID, from the e-mail step (names already filled in from the
+   * identity): e-mail → terms → e-mail code → suggested password → completed. No CAPTCHA. Ends on the login page.
+   */
+  async finishIdentityRegistration(email: string): Promise<string> {
+    await fillStable(this.email, email);
+    await this.submit.click();
+    await this.acceptTerms.click();
+    await this.verifyEmailCode(email);
+    const password = await this.password.useSuggested();
+    await expect(this.finished).toBeVisible();
+    await expect(this.shownEmail).toHaveText(email);
+    await this.finished.click();
+    await expect(this.page.locator('#login-form-button')).toBeVisible();
+    return password;
   }
 
   /**

@@ -177,7 +177,12 @@ export class ResetPasswordPage {
   get emailInput() { return this.page.locator('#reset-password-form #email'); }
   get sendEmail() { return this.page.locator('#reset-password-button'); }
   get cancel() { return this.page.locator('#reset-password-form #cancel-button'); }
+  /** "Använd din kod": enter an e-mailed code in a browser that did not start the reset. */
   get enterCodeLink() { return this.page.locator('#reset-password-enter-code'); }
+  /** The address field on the "enter code" page (that page has no #reset-password-form). */
+  get codeEmailInput() { return this.page.locator('main #email'); }
+  get codeEmailMissing() { return this.page.locator('#missing-email-error'); }
+  get codeContinue() { return this.page.locator('#response-code-ok-button'); }
   get continueWithoutSecurity() { return this.page.locator('#continue-without-security'); }
   get finished() { return this.page.locator('#reset-password-finished'); }
   get useSecurityKey() { return this.page.locator('#mfa-security-key'); }
