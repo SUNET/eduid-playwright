@@ -84,6 +84,11 @@ export class IdentityPage {
   get saveNames() { return this.page.locator('#personal-data-button'); }
   get shownGivenName() { return this.page.locator('[id="first name"]'); }
   get shownSurname() { return this.page.locator('[id="last name"]'); }
+  get shownDisplayName() { return this.page.locator('[id="display name"]'); }
+  /** In the open editor of a verified identity: re-fetch the names from the population register. */
+  get refreshNames() { return this.page.locator('#personaldata-view-form button[aria-label="name-check"]'); }
+  /** The "x" on a given-name chip of the display-name multi-select (react-select labels it in English). */
+  removeGivenName(name: string) { return this.page.locator(`[aria-label="Remove ${name}"]`); }
   get swedishOption() { return this.page.locator('#swedish-button'); }
   get letterOption() { return this.page.locator('#se-letter-button'); }
   get ninInput() { return this.page.locator('#nin'); }

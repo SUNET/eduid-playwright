@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | TEST_SPECIFICATION.md |
-| Version | 1.16, 2026-12-11 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011; forged IP on the other-device page: other-device-016; every service: api-012–api-014; step-up with an old login: api-015; 1.15, 2026-12-11: ORCID and ESI (Ladok) linking, linking-001–linking-005; scan of the ESI list, accessibility-034; 1.16: registration with a digital ID, registration-017–019; reset code in another browser, reset-password-008–010; scans accessibility-035/036) |
+| Version | 1.17, 2026-12-11 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011; forged IP on the other-device page: other-device-016; every service: api-012–api-014; step-up with an old login: api-015; 1.15, 2026-12-11: ORCID and ESI (Ladok) linking, linking-001–linking-005; scan of the ESI list, accessibility-034; 1.16: registration with a digital ID, registration-017–019; reset code in another browser, reset-password-008–010; scans accessibility-035/036; 1.17, 2026-12-11: the remaining UI gaps from the JavaScript coverage — choosing the display name and refreshing names from the population register, identity-005/006; the six code boxes' Backspace and paste, reset-password-011/012) |
 | System under test | eduID web front end and back end on **dev.eduid.se** (staging), front-end build `index.staging.js?15111f1a2c06cc09fd32` |
 | Test code | `tests/*.spec.ts` |
 | Related | [TEST_PROTOCOL.md](TEST_PROTOCOL.md) (results); the Java suite is in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests) |
@@ -189,6 +189,8 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | reset-password-008 (sv/en) | The "enter code" page | 2 | Reset start → "Använd din kod"; six digits and Enter without an address | Link text, heading and lead; "Ange e-postadressen som koden skickats till."; no request is sent |
 | reset-password-009 | Finish a reset in another browser | 1 | Start a reset in browser A; in browser B: "Använd din kod", address + code → suggested password; log in in A | B reaches the password step and completes; the new password works |
 | reset-password-010 `@security` | A code works only with its own address | 1 | Start a reset for account X; in another browser enter X's code with another registered address and with an unknown one; then with X's address | "Det gick inte att fortsätta återställningen…" for both, no password step; with X's address the code still works |
+| reset-password-011 | Correct a code box with Backspace | 2 | At the code step type five digits; Backspace steps back from the empty sixth box and erases the fifth; enter the code again | The fifth box clears; re-entering the six digits is accepted and the password step shows |
+| reset-password-012 (Chromium) | Paste a code into the boxes | 2 | On the "enter code" page paste a six-digit code into the first box; "Fortsätt" | All six boxes fill from the paste; the code is accepted and the password step shows |
 
 ### 5.7 Security keys and passkeys (`security-key.spec.ts`, Chromium only)
 | ID | Title | P | Steps | Expected |
@@ -214,6 +216,8 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | identity-002 | Verify by letter | 1 | Personal ID number → order letter → code from endpoint → OK | Dashboard shows "Verifierad identitet" |
 | identity-003 | Wrong letter code | 2 | Wrong code | Error; identity not verified |
 | identity-004 | Invalid personal ID number | 3 | `190001011234` (fails Luhn) | Add is disabled |
+| identity-005 | Choose the display name | 2 | Verify an identity with two given names ("Anna Maria"); in the names editor remove the "Anna" chip; save | Display name becomes "Maria <surname>"; the full given names are unchanged; `chosen_given_name` is "Maria" |
+| identity-006 (Chromium) | Refresh names from the register | 2 | In the names editor of a verified identity click "Uppdatera … från folkbokföringen" once (the endpoint is rate-limited) | The shown names match the register's official ones (`all-user-data`); a transient 5xx (OBS-18) skips the test |
 
 ### 5.8.1 Identity with Freja+ (`freja.spec.ts`)
 | ID | Title | P | Steps | Expected |
@@ -579,6 +583,8 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | identity-002 | TC_41 | TC_41 |
 | identity-003 | TC_41b | TC_41 |
 | identity-004 | NEW-22 | — |
+| identity-005 | NEW-92 | — |
+| identity-006 | NEW-93 | — |
 | linking-001 | NEW-78 | — |
 | linking-002 | NEW-79 | — |
 | linking-003 | NEW-80 | — |
@@ -658,6 +664,8 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | reset-password-008 | NEW-87 | — |
 | reset-password-009 | NEW-88 | — |
 | reset-password-010 | NEW-89 | — |
+| reset-password-011 | NEW-94 | — |
+| reset-password-012 | NEW-95 | — |
 | security-key-001 | TC_46.1 | TC_46 |
 | security-key-002 | TC_46 | TC_46 |
 | security-key-003 | NEW-20 | — |

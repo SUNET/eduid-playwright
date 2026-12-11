@@ -92,6 +92,53 @@ test.describe('Reset password', () => {
     await app.password.useSuggested();
     await expect(heading).toHaveText(texts.sv.resetPassword.completedHeading);
   });
+
+  test('reset-password-011 a digit in the code boxes can be erased with Backspace and re-entered', async ({ page, app, account }) => {
+    await startReset(page, app, account.email);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.resetPassword.verifyEmailHeading);
+    const code = await codes.resetPassword(page.context(), account.eppn!);
+    const box = (i: number) => page.locator(`[id="v[${i}]"]`);
+
+    // Type the first five digits; the sixth box stays empty, so nothing is submitted yet.
+    await box(0).focus();
+    for (const digit of code.slice(0, 5)) await page.keyboard.type(digit);
+    await expect(box(4)).toHaveValue(code[4]);
+
+    // Backspace from the empty sixth box steps back to the fifth; a second Backspace erases it.
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await expect(box(4)).toHaveValue('');
+
+    // Entering all six digits again completes the (correct) code and shows the password step.
+    await enterSixDigitCode(page, code);
+    await expect(app.password.suggestedRadio).toBeVisible();
+  });
+
+  test('reset-password-012 a code pasted into the first box fills all six and is accepted', async ({ page, app, browser, account, browserName }) => {
+    // The six boxes read a pasted code from the first box. Driving the system clipboard is only reliable
+    // in Chromium, which is also where JavaScript coverage is measured, so the paste path is checked there.
+    test.skip(browserName !== 'chromium', 'driving the system clipboard (paste) is only reliable in Chromium');
+    await startReset(page, app, account.email);
+    const code = await codes.resetPassword(page.context(), account.eppn!);
+
+    // The "enter code" page has an explicit "Fortsätt" button, so a pasted code (which does not auto-submit) can be sent.
+    const other = await freshBrowser(browser);
+    await other.context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await other.app.start.openLogin();
+    await other.app.login.forgotPassword.click();
+    await other.app.resetPassword.enterCodeLink.click();
+    await fillStable(other.app.resetPassword.codeEmailInput, account.email);
+
+    await other.page.evaluate((text) => navigator.clipboard.writeText(text), code);
+    await other.page.locator('[id="v[0]"]').focus();
+    await other.page.keyboard.press('ControlOrMeta+V');
+    await expect(other.page.locator('[id="v[0]"]')).toHaveValue(code[0]);
+    await expect(other.page.locator('[id="v[5]"]')).toHaveValue(code[5]);
+
+    await other.app.resetPassword.codeContinue.click();
+    await expect(other.app.password.suggestedRadio).toBeVisible();
+    await other.context.close();
+  });
 });
 
 /** "Använd din kod" on the reset start page: the e-mailed code entered in a browser that did not start the reset. */
