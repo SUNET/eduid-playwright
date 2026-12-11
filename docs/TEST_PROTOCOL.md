@@ -395,6 +395,23 @@ The extra full runs for v1.1 exposed races in shared helpers that the original t
 * **Accessibility** (accessibility-034): the open ESI university list and the refusal. The list's combobox has no label, the same react-select problem as DEF-11, which now also covers the account page.
 * **Specification:** the §8 rows for api-001–api-015 had been placed inside the §5.13 table; moved to §8.
 
+### Added on 2026-12-11 (JavaScript coverage of eduid-front)
+
+* **How:** `npm run test:coverage` (README, "JavaScript coverage of eduid-front"). Chromium's V8 coverage of the app bundle, mapped to eduid-front's source files with the source map that dev serves. Projects `chromium`, `mobile` and `a11y` (Firefox and WebKit have no coverage API). The line numbers in the report refer to the compiled module in the source map, not to the `.tsx` file.
+* **Result:** **82.9 %** of the lines (8,062 of 9,723 in 199 files), bundle sha1 `2e219f316ed4`. Run: 273 passed, 2 failed (24.8 min). Both failures were dev answering slowly or with HTTP 500 (OBS-18): freja-005 waited 30 s at `saml2-acs`, and other-device-012 got "HTTP 500". With coverage on, freja-005 passed 3/3 and other-device-012 passed 5/6, failing once with HTTP 500 again.
+  * Lowest directories: `helperFunctions` 67.7 %, `SwamidErrors` 71.3 %, `ResetPassword` 74.2 %, `Signup` 77.1 %, `Login` 78.9 %.
+  * The total is optimistic: importing a module runs its top-level lines. The list of gaps below is the useful part.
+* **Gaps that can be tested on dev** (from the uncovered lines):
+  1. **Registration with an identity:** signing up with eIDAS/Freja+ instead of only e-mail, including the "identity already registered, replace?" collision (`SignupEntry`, `SignupExternalReturnHandler`, `SignupInfo`; 21–66 % covered).
+  2. **Reset password through the link in the e-mail**, instead of typing the code (`ResetPasswordEnterCode`, 29 %).
+  3. **Names of a verified identity in the UI:** choosing the given name to display, and updating the names from the population register (`PersonalDataForm`, 42 %). api-011 checks the rule through the API only.
+  4. **The six code boxes:** pasting a code and moving back with Backspace (`ResponseCodeForm`, 46 %). The tests type one digit per box.
+  5. **ORCID and ESI after linking** (`Orcid` 48 %, `Ladok` 75 %): cannot be done on dev (see linking-001–005).
+* **Not gaps:**
+  * `publicKeyCredentialToJSON`/`parseOptionsFromJSON` (19 %/38 %) are fallbacks for browsers without the WebAuthn JSON methods, which Chromium has.
+  * Terms-of-use acceptance at login (`TermsOfUse`, 18 %) and the assurance notice (`AssuranceInfo`, 33 %) need a new ToU version or a service provider that asks for a higher assurance.
+  * The SWAMID error pages (`IdentificationFailure`, 18 %) need a service provider.
+
 ## 6. Conclusion and recommendations
 
 1. Fix **DEF-01** and **DEF-03** first. Both can leave a real user stuck. When they are fixed, the matching `test.fail()` tests will report "expected to fail but passed"; then remove the `test.fail()` line.

@@ -10,6 +10,7 @@ npx playwright test tests/<file>.spec.ts --project=chromium --reporter=list
 npx playwright test -g "reset-password-002" --project=chromium
 npm run test:smoke
 npm test                                       # full: all projects, ~31 min
+npm run test:coverage                          # Chromium projects + JS coverage of eduid-front → coverage/js-coverage.md
 ```
 
 * The suite runs against the **shared dev environment** (`dev.eduid.se`) and creates real accounts there. Prefer running single files while iterating.

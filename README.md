@@ -57,6 +57,7 @@ npm run test:ui                # Playwright UI mode
 npm run report                 # open the last HTML report
 npm run lint                   # type check and spell check of the expected UI texts
 npm run spell                  # spell check only (cspell, src/i18n.ts, Swedish + English)
+npm run test:coverage          # Chromium projects with JavaScript coverage of eduid-front (see below)
 ```
 
 Projects (`playwright.config.ts`):
@@ -77,6 +78,17 @@ Results are written to:
 * `playwright-report/`: HTML report with steps, screenshots, video and trace for failures
 * `test-results/junit.xml`: for CI
 
+### JavaScript coverage of eduid-front
+
+`npm run test:coverage` runs the Chromium-based projects (`chromium`, `mobile`, `a11y`) with `COVERAGE=1` and then `scripts/js-coverage.mjs`. The `page` fixture records Chromium's V8 coverage of the app bundle (`/static/front-build/*.js`), and the script maps it to eduid-front's source files with the bundle's source map, which dev serves. It needs no extra packages.
+
+* `coverage/js-coverage.md`: total, per directory, the files with the most uncovered lines, every file
+* `coverage/js-coverage.html`: each source file with its uncovered lines marked
+* `coverage/js-coverage.json`: the uncovered line numbers per file
+* `npm run coverage:report` rebuilds the reports from `coverage/raw/` (for example after running a single file with `COVERAGE=1 npx playwright test tests/login.spec.ts --project=chromium`)
+
+Read the numbers relatively: importing a module runs its top-level lines, so every file has covered lines as soon as the app loads. Only the test's own `page` is measured, not second browsers (`freshBrowser`) or account creation. Firefox and WebKit have no coverage API.
+
 > Traces and HTML reports record network traffic, including the magic cookie and the passwords of the generated test accounts. Treat them as internal: they are git-ignored, so keep CI artifacts private.
 
 ## Project layout
@@ -90,11 +102,13 @@ eduid-playwright/
 │   ├── i18n.ts               expected UI texts, sv + en
 │   ├── helpers/
 │   │   ├── codes.ts          magic/nin cookies, get-code endpoints (polling)
+│   │   ├── jsCoverage.ts     COVERAGE=1: V8 coverage of the app bundle per worker
 │   │   ├── testdata.ts       unique e-mails, random names and test personal-ID numbers
 │   │   ├── ui.ts             fillStable, enterSixDigitCode, setLanguage, errorNotification
 │   │   └── webauthn.ts       CDP virtual authenticator (security key / passkey)
 │   └── pages/                page objects (Start, Login, Register, PasswordForm, Header, Profile pages, RefIdp, Eidas)
 ├── tests/                    *.spec.ts, one file per functional area
+├── scripts/js-coverage.mjs   coverage/raw → line coverage per eduid-front source file
 ├── test-data/                names and Skatteverket test personal-ID numbers (from the Java suite)
 └── docs/                     specification, protocol
 ```
