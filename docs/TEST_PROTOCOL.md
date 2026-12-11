@@ -260,7 +260,7 @@ Severity: **High** = blocks a main flow · **Medium** = a user can get stuck or 
 | ID | Area | Observation |
 |---|---|---|
 | OBS-01 | Routing | The dashboard moved from `/profile/*` to `/start`, `/identity`, `/security`, `/account`;<br>`/profile/identity` etc. now show the 404 page. The header logo still links to `https://dev.eduid.se/profile/`, which still works. Locators and URL checks in the Java suite are out of date. |
-| OBS-02 | Security | Reset password says *"Användaren hittades inte"* for unknown addresses, while login deliberately gives the same message for an unknown user and a wrong password (login-003). The reset flow therefore reveals which e-mail addresses are registered (behind a CAPTCHA). Consider a neutral message. |
+| OBS-02 | Security | **Fixed (seen 2026-12-11).** Reset password used to say *"Användaren hittades inte"* for unknown addresses, revealing which e-mail addresses are registered (behind a CAPTCHA). It now gives a neutral message for an unknown address (*"Om det finns en användare med den epostadressen, skickas ett mail med instruktioner."* / *"If the address is registered, …"*); reset-password-005 checks it. A registered address still advances to the code-entry step, so the flow differs even though the message no longer does. |
 | OBS-03 | i18n | An anonymous visitor's language choice in the footer is not kept after a reload;<br>the page follows Accept-Language. When the user is logged in, the same toggle changes the **stored preference** of the account, which also affects the user's other sessions. |
 | OBS-04 | Password | On `/chpass/success` the button "gå till eduID Dashboard" leads to `/account`, not to the dashboard. |
 | OBS-05 | HTML | The id `letter-confirm-modal` occurs on two elements on the Identity page (invalid HTML;<br>a risk for assistive technology). |
@@ -284,6 +284,8 @@ Severity: **High** = blocks a main flow · **Medium** = a user can get stuck or 
 | OBS-24 | Security | The backend does not check the `Origin` header of a changing request: with a valid session, CSRF token and `X-Requested-With`, a request with `Origin: https://evil.example` is accepted. This is not exploitable from a browser: CORS gives a foreign site neither the token nor the right to send the header (api-005, api-006). Checking `Origin` (or `Sec-Fetch-Site`) would add a layer if a CORS rule is ever loosened. Not covered by a test (it would assert the current, weaker behaviour). |
 | OBS-25 | Account (API) | For an account with a verified identity, a name change is answered "saved" (`POST_PERSONAL_DATA_USER_NAME_SUCCESS`) although the names are kept, as they must be (they come from the identity). The app does not offer the change, so only API clients see the misleading answer. api-010 checks that the names stay. |
 | OBS-26 | Security (login with other device) | Device code phishing: someone can start "Logga in på en annan enhet" on their own computer and get a user to approve it on the user's phone and read out the 6-digit code, which logs the other computer in as the user. The flow resists the technical tricks: the code is required (unless device 1 is already a known device of that user), 3 wrong codes or 3 minutes end the request, and device 1 cannot fake the IP address device 2 shows (other-device-016). But the only warning is the note "(Långt ifrån din adress nu)" after the IP address, and device 2 does not say which service the login is for. Consider a clear warning, or an extra confirmation, when the devices are far apart, and showing the service. |
+| OBS-27 | Texts (registration, reset password) | Small text inconsistencies, all seen on dev on 2026-12-11:<br>• **Registration:** step 1 has the Swedish heading "Skapa eduID: Lägg till inloggningsmetod", the same as step 4. The English heading of step 1 is "Create eduID: Choose registration method", so the Swedish one should say "Välj registreringsmetod".<br>• **Reset password, English:** two headings start "Reset **P**assword:" ("Enter email address", "Enter email code"); the others start "Reset password:".<br>• **Reset password, Swedish:** the unknown-address notification writes "epostadressen" (no hyphen), while the paragraph above it on the same page writes "e-postadressen". |
+| OBS-28 | Registration with a digital ID | A language chosen on the registration page before "Med digitalt ID" is lost on the way back from the IdP: the page returns in the browser's language. The "identity already registered" dialog then covers the footer's language switch, so it cannot be changed until the dialog is closed. |
 | OBS-08 | Security ✅ | Positive results:<br>protected routes need login (dashboard-005);<br>the session is invalidated on the server at logout (dashboard-006);<br>cookies are Secure and HttpOnly (dashboard-007);<br>HSTS, nosniff and frame protection are present on `dev.`, `idp.` and `dashboard.` (dashboard-008);<br>HTML in names is escaped (registration-012);<br>without the cookie, the test back-doors (CAPTCHA, the 4 `get-code` endpoints) are closed (registration-013, reset-password-006);<br>MFA cannot be bypassed without the key (security-key-004). Freja+ answers are only accepted when they match the expected personal ID number (freja-002). eIDAS level Low is rejected (eidas-002). Other device:<br>three wrong codes or premature confirmations invalidate the request (other-device-005, other-device-011);<br>the server expires the QR link after 3 minutes (other-device-015);<br>device 2 shows device 1's IP address and browser before logging in (other-device-004). v1.9:<br>logout ignores outside `next` addresses (web-security-001);<br>the target after login is chosen on the server (web-security-002);<br>HTML in names is shown as text on every page and on the other-device page (web-security-003), and in security key names (web-security-004). |
 
 ## 5. Issues in the test code found and fixed during development
@@ -402,8 +404,8 @@ The extra full runs for v1.1 exposed races in shared helpers that the original t
   * Lowest directories: `helperFunctions` 67.7 %, `SwamidErrors` 71.3 %, `ResetPassword` 74.2 %, `Signup` 77.1 %, `Login` 78.9 %.
   * The total is optimistic: importing a module runs its top-level lines. The list of gaps below is the useful part.
 * **Gaps that can be tested on dev** (from the uncovered lines):
-  1. **Registration with an identity:** signing up with eIDAS/Freja+ instead of only e-mail, including the "identity already registered, replace?" collision (`SignupEntry`, `SignupExternalReturnHandler`, `SignupInfo`; 21–66 % covered).
-  2. **Reset password through the link in the e-mail**, instead of typing the code (`ResetPasswordEnterCode`, 29 %).
+  1. **Registration with an identity** (covered since by registration-017–019): signing up with eIDAS/Freja+ instead of only e-mail, including the "identity already registered, replace?" collision (`SignupEntry`, `SignupExternalReturnHandler`, `SignupInfo`; 21–66 % covered).
+  2. **Reset password with the code in another browser** (`ResetPasswordEnterCode`, 29 %; covered since by reset-password-008–010). The page is reached through "Använd din kod" on the reset start page.
   3. **Names of a verified identity in the UI:** choosing the given name to display, and updating the names from the population register (`PersonalDataForm`, 42 %). api-011 checks the rule through the API only.
   4. **The six code boxes:** pasting a code and moving back with Backspace (`ResponseCodeForm`, 46 %). The tests type one digit per box.
   5. **ORCID and ESI after linking** (`Orcid` 48 %, `Ladok` 75 %): cannot be done on dev (see linking-001–005).
@@ -412,10 +414,21 @@ The extra full runs for v1.1 exposed races in shared helpers that the original t
   * Terms-of-use acceptance at login (`TermsOfUse`, 18 %) and the assurance notice (`AssuranceInfo`, 33 %) need a new ToU version or a service provider that asks for a higher assurance.
   * The SWAMID error pages (`IdentificationFailure`, 18 %) need a service provider.
 
+### Added on 2026-12-11 (registration with a digital ID, reset code in another browser)
+
+Two of the gaps from the JavaScript coverage are closed. They are tested in Chromium, Firefox and WebKit (14/14), with scans accessibility-035/036 (no violations).
+* **Registration with a digital ID** (registration-017–019): with Freja+ (reference IdP) and eIDAS (XA).
+  * No CAPTCHA is asked; the names come from the identity and are read-only in the browser.
+  * If the identity already belongs to an account, "Identitet redan bekräftad" offers to move it. Accepting moves it: the old account loses the verified identity. Closing the dialog leaves it where it was.
+* **Reset code entered in another browser** (reset-password-008–010): "Använd din kod" on the reset start page asks for the address with the code.
+  * A reset started in one browser can be finished in another.
+  * A code with another registered or an unknown address gets the general "Det gick inte att fortsätta…", which reveals nothing about the address. The code still works afterwards with its own address.
+* **Observations:** OBS-27 (two text inconsistencies), OBS-28 (language lost on the IdP round trip).
+
 ## 6. Conclusion and recommendations
 
 1. Fix **DEF-01** and **DEF-03** first. Both can leave a real user stuck. When they are fixed, the matching `test.fail()` tests will report "expected to fail but passed"; then remove the `test.fail()` line.
-2. Decide on **OBS-02** (neutral message in reset password).
+2. **OBS-02** is fixed: reset password now gives a neutral message for an unknown address (verified by reset-password-005 on 2026-12-11). A registered address still advances to the code step, so the behaviour, if not the message, still differs.
 3. Schedule the contrast fixes **DEF-05**, **DEF-06** and **DEF-18**, **DEF-02** (focus order) and **DEF-19** (one CSS rule: `overflow-wrap: anywhere` on the IP address cell). Fix **DEF-20** (a user who cancels at the code step is stuck) together with DEF-03.
 4. **DEF-04** is fixed (eduid-front PR #2528, verified by login-014 on 2026-11-26).
 5. Decide on **OBS-13**: tell a user who logs in to a recently deleted account from another browser that it can be restored, instead of "wrong e-mail or password". Fix **DEF-07** (one `aria-label`).

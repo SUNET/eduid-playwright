@@ -4,7 +4,7 @@ import { LANGS, texts } from '../src/i18n';
 import { config } from '../src/config';
 import { codes } from '../src/helpers/codes';
 import { enterSixDigitCode, fillStable, setLanguage } from '../src/helpers/ui';
-import { App } from '../src/fixtures';
+import { App, freshBrowser } from '../src/fixtures';
 
 async function startReset(page: Page, app: App, email: string): Promise<void> {
   await app.start.openLogin();
@@ -62,10 +62,13 @@ test.describe('Reset password', () => {
     await expect(page.locator('#login-form-button')).toBeVisible();
   });
 
-  test('reset-password-005 reset password for a non-existing email address', async ({ page, app }) => {
+  test('reset-password-005 an unknown email address gets a neutral message that does not confirm whether it is registered @security', async ({ page, app }) => {
     await startReset(page, app, `no-such-user-${Date.now()}@dev.eduid.sunet.se`);
-    // Observation OBS-02: this message tells an attacker which addresses are registered.
-    await expect(page.getByText(texts.sv.resetPassword.userNotFound)).toBeVisible();
+    // OBS-02 (fixed): the page used to answer "Användaren hittades inte", which revealed which
+    // addresses are registered. It now gives the same neutral message for an unknown address.
+    await expect(page.getByText(texts.sv.resetPassword.resetNeutralMessage)).toBeVisible();
+    // The old enumerating wording is gone.
+    await expect(page.getByText('hittades inte')).toHaveCount(0);
   });
 
   test('reset-password-007 starting over within 5 minutes sends no new code, and the first code still works', async ({ page, app, account }) => {
@@ -88,6 +91,75 @@ test.describe('Reset password', () => {
     await enterSixDigitCode(page, firstCode);
     await app.password.useSuggested();
     await expect(heading).toHaveText(texts.sv.resetPassword.completedHeading);
+  });
+});
+
+/** "Använd din kod" on the reset start page: the e-mailed code entered in a browser that did not start the reset. */
+test.describe('Reset password: code entered in another browser', () => {
+  for (const lang of LANGS) {
+    test(`reset-password-008 the "enter code" page asks for the address with the code (${lang})`, async ({ page, app }) => {
+      const t = texts[lang].resetPassword;
+      await app.start.openLogin();
+      await app.login.forgotPassword.click();
+      await setLanguage(page, lang);
+      await expect(app.resetPassword.enterCodeLink).toHaveText(t.enterCodeLink);
+      await app.resetPassword.enterCodeLink.click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(t.enterCodeHeading);
+      await expect(page.getByText(t.enterCodeLead)).toBeVisible();
+      await expect(app.resetPassword.codeEmailInput).toBeVisible();
+      // A full code and Enter without an address: the page says what is missing and sends nothing.
+      let sent = false;
+      page.on('request', (r) => { if (r.url().includes('/reset-password/verify-email')) sent = true; });
+      for (let i = 0; i < 6; i++) await page.locator(`[id="v[${i}]"]`).fill(String(i + 1));
+      await page.locator('[id="v[5]"]').press('Enter');
+      await expect(app.resetPassword.codeEmailMissing).toHaveText(t.enterCodeMissingEmail);
+      expect(sent).toBe(false);
+    });
+  }
+
+  test('reset-password-009 a reset started in one browser can be finished in another with the address and the code', async ({ page, app, browser, account }) => {
+    await startReset(page, app, account.email);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.resetPassword.verifyEmailHeading);
+    const code = await codes.resetPassword(page.context(), account.eppn!);
+
+    const other = await freshBrowser(browser);
+    await other.app.start.openLogin();
+    await other.app.login.forgotPassword.click();
+    await other.app.resetPassword.enterCodeLink.click();
+    await fillStable(other.app.resetPassword.codeEmailInput, account.email);
+    await enterSixDigitCode(other.page, code);
+    const newPassword = await other.app.password.useSuggested();
+    await expect(other.page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.resetPassword.completedHeading);
+    await expect(other.page.locator('#user-email')).toHaveText(account.email);
+    await other.context.close();
+
+    await app.start.openLogin();
+    if (await app.login.notYou.isVisible()) await app.login.notYou.click();
+    await app.login.loginToDashboard(account.email, newPassword);
+  });
+
+  test('reset-password-010 a code is only accepted with the address it was sent to @security', async ({ page, app, browser, account, sharedAccount }) => {
+    await startReset(page, app, account.email);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.resetPassword.verifyEmailHeading);
+    const code = await codes.resetPassword(page.context(), account.eppn!);
+
+    const other = await freshBrowser(browser);
+    await other.app.start.openLogin();
+    await other.app.login.forgotPassword.click();
+    await other.app.resetPassword.enterCodeLink.click();
+    // Another registered address (sharedAccount has no reset in progress, so nothing is locked) and an unknown one.
+    for (const wrongAddress of [sharedAccount.email, `nobody-${Date.now()}@example.com`]) {
+      await fillStable(other.app.resetPassword.codeEmailInput, wrongAddress);
+      await enterSixDigitCode(other.page, code);
+      await expect(other.page.getByText(texts.sv.errors.resetCodeFailed)).toBeVisible();
+      await expect(other.app.password.suggestedRadio).toHaveCount(0);
+      await other.page.locator('#close-error').click();
+    }
+    // The code itself still works with its own address.
+    await fillStable(other.app.resetPassword.codeEmailInput, account.email);
+    await enterSixDigitCode(other.page, code);
+    await expect(other.app.password.suggestedRadio.or(other.app.password.showForm).first()).toBeVisible();
+    await other.context.close();
   });
 });
 

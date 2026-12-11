@@ -1,8 +1,10 @@
 import { Page } from '@playwright/test';
-import { App, test, expect } from '../src/fixtures';
+import { App, freshBrowser, test, expect } from '../src/fixtures';
+import { config } from '../src/config';
 import { LANGS, texts } from '../src/i18n';
-import { codes } from '../src/helpers/codes';
-import { randomPerson, uniqueEmail } from '../src/helpers/testdata';
+import { addNinCookie, codes } from '../src/helpers/codes';
+import { expectIdentityNotVerified, expectIdentityVerified } from '../src/helpers/flows';
+import { eidasPerson, Person, randomPerson, uniqueEmail } from '../src/helpers/testdata';
 import { enterSixDigitCode, errorNotification, setLanguage } from '../src/helpers/ui';
 
 test.describe('Registration — page content', () => {
@@ -233,5 +235,100 @@ test.describe('Registration — code expiry and a new code', () => {
     await expect(page.getByText(t.emailVerificationFailed)).toBeVisible();
     await enterSixDigitCode(page, newCode);
     await expect(app.register.password.suggestedRadio.or(app.register.password.showForm).first()).toBeVisible();
+  });
+});
+
+/** The names stored on the logged-in account (personal-data service). */
+async function storedNames(page: Page): Promise<{ given_name: string; surname: string }> {
+  const p = (await (await page.request.get(`${config.baseUrl}/services/jsconfig/config`)).json()).payload;
+  const data = (await (await page.request.get(`${p.personal_data_service_url}all-user-data`)).json()).payload;
+  return { given_name: data.given_name, surname: data.surname };
+}
+
+/** Registration page → Freja+ → the reference IdP as `person`. Ends back on the registration page. */
+async function registerWithFreja(page: Page, app: App, person: Person): Promise<void> {
+  await addNinCookie(page.context(), person.identityNumber);
+  await app.register.open();
+  await app.register.withFreja.click();
+  await app.refIdp.authenticateAs(person);
+}
+
+test.describe('Registration with a digital ID', () => {
+  // Freja+ goes through the Sweden Connect reference IdP and eIDAS through test country XA, as in identity
+  // verification. Registering with an identity needs no CAPTCHA; the names come from the identity.
+
+  test('registration-017 register with a Freja+ identity that another account holds: the identity moves to the new account', async ({ page, app, browser, verifiedAccount }) => {
+    await registerWithFreja(page, app, verifiedAccount);
+    const t = texts.sv.register;
+    await expect(app.register.collisionDialog).toBeVisible({ timeout: 20_000 });
+    await expect(app.register.collisionDialog).toContainText(t.identityCollisionHeading);
+    await expect(app.register.collisionDialog).toContainText(t.identityCollisionMoves);
+    await expect(app.register.collisionAccept).toHaveText(new RegExp(t.identityCollisionAccept, 'i'));
+    await app.register.collisionAccept.click();
+
+    await expect(page.getByText(t.identityVerified, { exact: true })).toBeVisible();
+    // The names come from the identity and cannot be changed here.
+    await expect(app.register.givenName).toHaveValue(verifiedAccount.givenName);
+    await expect(app.register.surname).toHaveValue(verifiedAccount.surName);
+    await expect(app.register.givenName).not.toBeEditable();
+    await expect(app.register.surname).not.toBeEditable();
+    await expect(app.register.captchaInput).toHaveCount(0);
+    const email = uniqueEmail('idreg');
+    const password = await app.register.finishIdentityRegistration(email);
+
+    await app.login.loginToDashboard(email, password);
+    await expectIdentityVerified(app, verifiedAccount);
+    expect(await storedNames(page)).toEqual({ given_name: verifiedAccount.givenName, surname: verifiedAccount.surName });
+
+    // The account that held the identity no longer has it.
+    const old = await freshBrowser(browser);
+    await old.app.start.openLogin();
+    await old.app.login.loginToDashboard(verifiedAccount.email, verifiedAccount.password);
+    await expectIdentityNotVerified(old.app);
+    await old.context.close();
+  });
+
+  test('registration-018 closing the "identity already registered" dialog keeps the identity on its account (en)', async ({ browser, verifiedAccount }) => {
+    // An English browser: the dialog blocks the footer's language switch, and the IdP round trip loses a
+    // language chosen before it.
+    const { page, app, context } = await freshBrowser(browser, { locale: 'en-GB' });
+    await registerWithFreja(page, app, verifiedAccount);
+    const t = texts.en.register;
+    await expect(app.register.collisionDialog).toBeVisible({ timeout: 20_000 });
+    await expect(app.register.collisionDialog).toContainText(t.identityCollisionHeading);
+    await expect(app.register.collisionDialog).toContainText(t.identityCollisionMoves);
+    await expect(app.register.collisionAccept).toHaveText(new RegExp(t.identityCollisionAccept, 'i'));
+    await app.register.collisionClose.click();
+    await expect(app.register.collisionDialog).toBeHidden();
+    await expect(app.register.withFreja).toBeVisible();
+    await expect(page.getByText(t.identityVerified, { exact: true })).toHaveCount(0);
+    await context.close();
+
+    const owner = await freshBrowser(browser);
+    await owner.app.start.openLogin();
+    await owner.app.login.loginToDashboard(verifiedAccount.email, verifiedAccount.password);
+    await expectIdentityVerified(owner.app, verifiedAccount);
+    await owner.context.close();
+  });
+
+  test('registration-019 register with eIDAS: the account starts with a verified eIDAS identity', async ({ page, app }) => {
+    const person = eidasPerson();
+    await app.register.open();
+    await app.register.withEidas.click();
+    await app.eidas.authenticateAs(person);
+    // The worker's XA person is on the account of an earlier eIDAS test, if any: then it moves here (see registration-017).
+    await expect(app.register.collisionAccept.or(app.register.email)).toBeVisible({ timeout: 20_000 });
+    if (await app.register.collisionAccept.isVisible()) await app.register.collisionAccept.click();
+    await expect(page.getByText(texts.sv.register.identityVerified, { exact: true })).toBeVisible();
+    await expect(app.register.givenName).toHaveValue(person.givenName);
+    await expect(app.register.surname).toHaveValue(person.surName);
+    const email = uniqueEmail('eidasreg');
+    const password = await app.register.finishIdentityRegistration(email);
+
+    await app.login.loginToDashboard(email, password);
+    await expect(app.dashboard.statusOverview).toContainText(texts.sv.dashboard.verifiedIdentity);
+    await app.header.goTo('identity');
+    await expect(app.identity.removeVerifiedEidas).toBeVisible();
+    expect(await storedNames(page)).toEqual({ given_name: person.givenName, surname: person.surName });
   });
 });
