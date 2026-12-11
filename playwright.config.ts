@@ -13,7 +13,7 @@ import { config } from './src/config';
  */
 // grep matches the file name too: every @smoke test plus all tests of the pages whose UI is rendered by the browser,
 // and the flows that cross sites (other device, Freja+ and eIDAS through the IdPs), where cookie rules differ per engine.
-const CROSS_BROWSER = /@smoke|(start-page|login|registration|reset-password|account|dashboard|identity|help|other-device|freja|eidas)\.spec/;
+const CROSS_BROWSER = /@smoke|(start-page|login|registration|reset-password|account|dashboard|identity|help|other-device|freja|eidas|linking)\.spec/;
 // Real-time waits (other-device-015, ~3.5 min) add no engine coverage: the server expires the request.
 const NOT_CROSS_BROWSER = /@mobile-only|@slow/;
 

@@ -24,6 +24,10 @@ export class AccountPage {
   get deleteButton() { return this.page.locator('#delete-button'); }
   get deleteConfirm() { return this.page.locator('#delete-account-modal-accept-button'); }
   get deleteClose() { return this.page.locator('#delete-account-modal-close-button'); }
+  get connectOrcid() { return this.page.locator('#connect-orcid-button'); }
+  get esiSection() { return this.page.locator('#ladok'); }
+  get esiToggle() { return this.page.locator('#ladok-connection'); }
+  get esiUniversitySelect() { return this.esiSection.getByRole('combobox'); }
 
   constructor(private readonly page: Page) {}
 
@@ -45,6 +49,22 @@ export class AccountPage {
   async submitEmailCode(code: string): Promise<void> {
     await fillStable(this.emailCodeInput, code);
     await this.emailCodeSubmit.click();
+  }
+
+  /** Turns on "Länka ditt ESI" (a click during a re-render is sometimes lost) and waits for the university list. */
+  async openEsiUniversities(): Promise<void> {
+    await expect(async () => {
+      if (!(await this.esiToggle.isChecked())) await this.esiSection.locator('label[for="ladok-connection"]').click();
+      await expect(this.esiUniversitySelect).toBeAttached({ timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
+  }
+
+  /** The university names in the open list (react-select: the combobox is opened from the keyboard). */
+  async esiUniversityOptions(): Promise<string[]> {
+    await this.esiUniversitySelect.focus();
+    await this.page.keyboard.press('ArrowDown');
+    await expect(this.page.getByRole('option').first()).toBeVisible();
+    return this.page.getByRole('option').allInnerTexts();
   }
 
   async removeEmail(email: string): Promise<void> {

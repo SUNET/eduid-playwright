@@ -40,6 +40,7 @@ const KNOWN_ISSUES: Record<string, string> = {
   'login-mfa:label:#react-select-N-input': 'DEF-11 "Visa andra alternativ" combobox has no label',
   'login-reauth:label:#react-select-N-input': 'DEF-11 "Visa andra alternativ" combobox has no label',
   'reset-extra:label:#react-select-N-input': 'DEF-11 "Visa andra alternativ" combobox has no label',
+  'account:label:#react-select-N-input': 'DEF-11 the ESI "Välj lärosäte" combobox has no label',
   'account:button-name:.email[data-identifier="email"]:nth-child(2) > .remove-data > .remove.sm[type="button"]':
     'DEF-12 e-mail remove buttons have no name',
   'account:button-name:.email.unverified[data-identifier="email"] > .remove-data > .remove.sm[type="button"]':
@@ -327,6 +328,17 @@ test.describe('WCAG 2.1 AA: dialogs and filled-in states', () => {
     await expect(app.account.deleteConfirm).toBeVisible();
     await step(page, testInfo, 'account@delete-dialog');
     await app.account.deleteClose.click();
+    void loggedInAccount;
+  });
+
+  test('accessibility-034 account: the open ESI university list and the refusal', async ({ page, app, loggedInAccount }, testInfo) => {
+    await app.header.goTo('account');
+    await app.account.openEsiUniversities();
+    const [first] = await app.account.esiUniversityOptions();
+    await step(page, testInfo, 'account@esi-list');
+    await page.getByRole('option', { name: first, exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveText(texts.sv.account.esiNeedsVerifiedNin);
+    await step(page, testInfo, 'account@esi-refused');
     void loggedInAccount;
   });
 
