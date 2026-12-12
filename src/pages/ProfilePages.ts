@@ -165,6 +165,11 @@ export class SecurityPage {
     return this.keysSection.locator('figure', { hasText: name });
   }
 
+  /** The "remove" button of a named key row; the #remove-webauthn id repeats per row, so scope it. */
+  removeKeyFor(name: string) {
+    return this.keyRow(name).locator('#remove-webauthn');
+  }
+
   /** Registers a security key (needs a VirtualAuthenticator on the page) and dismisses the "verify now" dialog. */
   async addKey(name: string, options: { dialogAlreadyOpen?: boolean } = {}): Promise<void> {
     if (!options.dialogAlreadyOpen) await this.addSecurityKey.click();

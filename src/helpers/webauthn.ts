@@ -37,6 +37,17 @@ export class VirtualAuthenticator {
     return new VirtualAuthenticator(cdp, authenticatorId);
   }
 
+  /**
+   * Turns this authenticator's automatic presence on or off. With several authenticators attached,
+   * switch all but one off so a single, known key answers the next WebAuthn ceremony.
+   */
+  async setAutomaticPresence(enabled: boolean): Promise<void> {
+    await this.cdp.send('WebAuthn.setAutomaticPresenceSimulation', {
+      authenticatorId: this.authenticatorId,
+      enabled,
+    });
+  }
+
   async credentialCount(): Promise<number> {
     const { credentials } = await this.cdp.send('WebAuthn.getCredentials', { authenticatorId: this.authenticatorId });
     return credentials.length;

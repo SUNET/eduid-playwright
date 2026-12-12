@@ -435,6 +435,14 @@ The last two UI gaps from the JavaScript coverage are closed (`PersonalDataForm`
   * **Pasting** a six-digit code into the first box fills all six. A pasted code does not auto-submit (typing the last digit does), so the paste is checked on the "enter code" page, which has an explicit "Fortsätt" button. Driving the system clipboard is reliable only in Chromium, where coverage is measured, so that test is Chromium-only.
 * **Re-proofing a verified identity is safe** (identity-007, `@security`): on an account already verified with Freja+ (person A), re-running the Freja+ proofing through the hidden `verify-identity` call and authenticating at the reference IdP as a different person B does not replace A — the account keeps A's number and names. This is the Swedish-path sibling of the eIDAS finding that the developer accepted as intended (see the private report, finding 1); here the behaviour is correct, so it is kept as a positive regression test rather than a finding.
 
+### Added on 2026-12-11 (several security keys on one account)
+
+A user can register more than one security key (a backup for a lost primary). The suite had only single-key tests; security-key-014–016 cover two keys.
+* **Adding a second key is a step-up action.** Once the account has one key (MFA), adding another opens the "Säkerhetsskäl / log in again" dialog and re-authenticates with the existing key before the new key is named — the same path as removing a key or changing the preference.
+* **A virtual authenticator cannot register twice.** The second `create()` on the same authenticator is rejected with "Den här säkerhetsnyckeln eller passkeyn är redan registrerad" (WebAuthn `excludeCredentials`). A second, distinct key therefore needs its **own** `VirtualAuthenticator`; the first is silenced during the create ceremony (new `setAutomaticPresence(false)` on the helper) so the new one answers, and re-enabled for later logins. The re-auth ceremony before naming still runs against the first key alone.
+* **Either key logs in on its own** (security-key-015): with two keys registered, a fresh browser carrying only key A, then only key B, each completes MFA — a lost primary still leaves the backup working.
+* **Removing one of two keys** (security-key-016) leaves the other listed (not "no keys"), and login still requires MFA and succeeds with the remaining key. No defects found; kept as positive regression tests.
+
 ## 6. Conclusion and recommendations
 
 1. Fix **DEF-01** and **DEF-03** first. Both can leave a real user stuck. When they are fixed, the matching `test.fail()` tests will report "expected to fail but passed"; then remove the `test.fail()` line.
