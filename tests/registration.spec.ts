@@ -261,11 +261,16 @@ test.describe('Registration — code expiry and a new code', () => {
     // A deliberate real-time wait, like other-device-015: the server's expiry (10 min) and resend limit (5 min)
     // cannot be moved with a fake clock. The page's own countdown shows when the 10 minutes are up.
     await expect(app.register.sendNewCode).toBeVisible({ timeout: 11 * 60_000 });
-    await app.register.sendNewCode.click();
+    // OBS-29: the button can appear a fraction of a second before the server's expiry; a click then sends no code,
+    // and the page soon offers the button again. Click again in that case (as a user would) until a new code exists.
+    let newCode = oldCode;
+    await expect(async () => {
+      if (await app.register.sendNewCode.isVisible()) await app.register.sendNewCode.click();
+      newCode = await codes.signup(page.context(), email);
+      expect(newCode, 'a new code is issued').not.toBe(oldCode);
+    }).toPass({ timeout: 60_000, intervals: [3_000, 5_000] });
     await expect(page.locator('[id="v[0]"]')).toBeVisible();
     await expect(page.getByRole('main')).not.toContainText(t.codeExpiredHint);
-    let newCode = '';
-    await expect.poll(async () => (newCode = await codes.signup(page.context(), email)), { message: 'a new code is issued' }).not.toBe(oldCode);
 
     await enterSixDigitCode(page, oldCode);
     await expect(page.getByText(t.emailVerificationFailed)).toBeVisible();

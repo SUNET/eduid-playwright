@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { expect, Page } from '@playwright/test';
 import { config } from '../config';
 
 /** The AuthnContextClassRef values the release-check "Autentisering" tab can ask for (the form's radio ids). */
@@ -23,6 +23,8 @@ export class ReleaseCheckPage {
   get organisationSearch() { return this.page.getByRole('textbox', { name: /Find your institution/ }); }
   /** Discovery service: the organisation in the search results or in "Nyligen använda" (recently used). */
   get organisation() { return this.page.getByRole('listitem', { name: `Select ${config.swamidOrganisation}` }); }
+  /** Discovery service: leaves "Nyligen använda" for the search. */
+  get chooseAnotherOrganisation() { return this.page.getByRole('button', { name: /Välj en annan organisation|Choose another institution/ }); }
   get testAuthnContextButton() { return this.page.getByRole('button', { name: /Testa? authnContextClassRef/i }); }
   get testForceAuthnButton() { return this.page.getByRole('button', { name: /Testa? forceAuthN/i }); }
 
@@ -68,12 +70,18 @@ export class ReleaseCheckPage {
    * The search reacts to key events (typed slowly; it ignores fast input while it loads its entity list).
    */
   async chooseOrganisation(): Promise<void> {
-    await this.organisation.or(this.organisationSearch).first().waitFor({ timeout: 30_000 });
-    // The search box renders first; "recently used" replaces it once the stored choices have been read.
-    await this.page.waitForLoadState('networkidle');
-    if (!(await this.organisation.isVisible())) {
-      await this.organisationSearch.pressSequentially(config.swamidOrganisation, { delay: 80 });
-    }
+    // The page goes through several states while it loads: the search box first, then "Nyligen använda" (recently
+    // used) once the stored choices are read, and that list can stay empty for a while. Retry until eduID is listed.
+    await expect(async () => {
+      if (await this.organisation.isVisible()) return;
+      if (await this.organisationSearch.isVisible()) {
+        await this.organisationSearch.fill('');
+        await this.organisationSearch.pressSequentially(config.swamidOrganisation, { delay: 80 });
+      } else if (await this.chooseAnotherOrganisation.isVisible()) {
+        await this.chooseAnotherOrganisation.click(); // an empty "recently used" list: go to the search
+      }
+      await expect(this.organisation).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 60_000, intervals: [1_000, 2_000, 5_000] });
     await this.organisation.click();
   }
 
