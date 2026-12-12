@@ -28,13 +28,14 @@ The goal is to verify, end to end and automatically, that an eduID user can crea
 * Swedish and English UI
 * WCAG 2.1 AA (automated part)
 * Basic web security: access control, session handling, cookies, headers, output encoding, test back-doors
+* Logging in to a university service through SWAMID (SAML): assurance, MFA, ForceAuthn and attribute release (§5.18)
 * Mobile layout
 
 **Out of scope for this version** (see §7 Backlog)
 
 * BankID: it cannot be completed automatically, so only "reaching the IdP" can be tested.
 * Real Freja eID ("Most countries" and the Freja eID key option): it needs the mobile app, so only the hand-over to the Freja eID service is tested.
-* SWAMID, DNP and other external service providers
+* DNP and other external service providers (SWAMID logins through SWAMID's release check are in scope, §5.18)
 * The support tool
 * Completing an ORCID or ESI link: it needs an ORCID sandbox account, and dev's Ladok has no data for the test persons
 * Native mobile apps (Appium)
@@ -365,7 +366,7 @@ Not covered: real devices and real mobile browsers (Chrome on Android, Safari on
 
 ### 5.13 Brute-force limits (`brute-force.spec.ts`, Chromium only, `@security`)
 
-Each test uses its own throw-away account: the limits lock real accounts on dev, and a login lock lasts until the next calendar month. The file is deliberately not in the Firefox/WebKit selection, to keep the number of locked accounts down. The limit on other-device codes is other-device-005 (§5.9).
+Each test uses its own throw-away account: the limits lock real accounts on dev, and a login lock lasts until the next calendar month. brute-force-008 and brute-force-009 check that eduID cannot be used to flood someone's inbox (mail bombing); registration-015 covers the registration code. The file is deliberately not in the Firefox/WebKit selection, to keep the number of locked accounts down. The limit on other-device codes is other-device-005 (§5.9).
 
 | ID | Title | P | Steps | Expected |
 |---|---|---|---|---|
@@ -376,8 +377,10 @@ Each test uses its own throw-away account: the limits lock real accounts on dev,
 | brute-force-005 | Wrong letter codes | 3 | Identity → letter → five wrong 10-character codes → the right code | Each wrong code rejected ("Den kod du angett stämmer inte…"); the right one verifies the identity. No lock exists (OBS-22) |
 | brute-force-006 | Login lock (`@slow`, about 2.5 min) | 1 | Wrong passwords until dev answers differently; then the right password | Every attempt before the lock gets the neutral "E-postadressen eller lösenordet är felaktigt."; the lock comes between attempt 20 and 60 (52 on dev); then "Detta konto har nått gränsen … Försök igen nästa kalendermånad." also for the right password. The attempt number is recorded as the annotation `locked-at-attempt` |
 | brute-force-007 | Unlock by password reset (`@slow`) | 2 | Lock the account → reset password → log in with the new password | Logged in. **Fails: DEF-15** |
+| brute-force-008 | No new confirmation mail on repeat | 2 | API: add an address; "resend code" three times; remove and re-add the same address three times; read the mailed code | Each resend refused (`still-valid-code`); each re-add `emails.added-and-throttled`; the code is still the first one, so no new mail was sent |
+| brute-force-009 | No second reset mail | 2 | API, with the test CAPTCHA: ask for a reset mail; ask again from two fresh browsers; read the mailed code | First `resetpw.reset-pw-initialized`, then `resetpw.email-throttled` (the limit belongs to the account); the code is unchanged |
 
-### 5.14 Redirects and output escaping (`web-security.spec.ts`, Chromium, `@security`)
+### 5.14 Redirects, output escaping and security headers (`web-security.spec.ts`, Chromium, `@security`)
 
 Tested only through eduID's normal pages and its logout endpoint. Outside addresses use the reserved `.invalid` domain. registration-012 (§5.3) covers HTML in the name on the dashboard after registration.
 
@@ -387,6 +390,10 @@ Tested only through eduID's normal pages and its logout endpoint. Outside addres
 | web-security-002 | Login from a deep link | 2 | Open `/account` logged out → log in | Ends on eduID's own `/start`. The target is chosen on the server, not from the URL. The deep link is not kept (OBS-23) |
 | web-security-003 | HTML in names | 1 | Identity → names `<b>Bold</b><img src=x onerror=…>` → identity, dashboard, account, security; then log out and open "other device" with the remembered user on device 2 | The name is shown as literal text everywhere, including device 2's page; no element is injected and no script runs |
 | web-security-004 | HTML in a security key name | 2 | Add a key named `<i>k</i><img src=x onerror=…>` (50-character limit); reload | Shown as text; nothing injected; no script runs |
+| web-security-005 | Headers on every host and answer | 1 | GET the app (`/`, an unknown page), the IdP (reset password), the dashboard API (401 and 404), signup and eID (401) | Each: HSTS with a long `max-age`, `nosniff`, CSP `frame-ancestors 'none'` (dashboard-008 checks only the start pages) |
+| web-security-006 | Script policy | 1 | Same answers; read `script-src`, or `default-src` where there is none | No `'unsafe-inline'`, `'unsafe-eval'`, `*`, `data:`, `blob:` or bare scheme; every script host is under the eduID domain |
+| web-security-007 | Referrer-Policy | 3 | Same answers | `no-referrer`, `same-origin` or a `strict-origin` policy, so addresses with codes never leave eduID. **Fails: DEF-23** |
+| web-security-008 | Cookie attributes before login | 1 | The `Set-Cookie` headers of reset password, signup and the IdP | Every cookie `Secure` and `HttpOnly`; the session cookie (`…sid`) states `SameSite` (it is `None`, which single sign-on from services needs, §5.18) |
 
 Not covered: the e-mail list, because the add-e-mail form only accepts valid addresses (account-003), so no HTML can reach it from the UI.
 
@@ -422,9 +429,11 @@ The dashboard backend is called directly with Playwright's `request`, using the 
 | api-012 | Every account service needs a session | 1 | Without logging in: the reading and changing calls of e-mail, security (password, deletion, security key), letter, ORCID, Ladok, eIDAS/BankID, Freja eID and SverigeID (`verify-identity`) | 401 "Authentication required" for each. Group management and Svipe ID are configured but not deployed on dev |
 | api-013 | CSRF before login | 1 | Signup (`accept-tou`) and reset password (`/`): POST without a token and with a made-up one; then `get-captcha` with the session's token. Login (`idp/next`) without a token | "Missing data for required field." / "CSRF failed to validate"; the valid token works (control) |
 | api-014 | CORS on every service host | 1 | Preflight from the app's origin and from `https://evil.example` to dashboard, signup, idp (login, reset password) and eid (eIDAS, SverigeID) endpoints | The app is allowed; the other site gets no `Access-Control-Allow-Origin` or `-Credentials` |
-| api-015 `@slow` | Step-up once the login is old | 1 | Right after login: `authn-status` for password change, deletion, adding a key, removing an identity, the MFA setting. Wait (real time, ~5 min) until the server reports each as stale; then change the password, delete the account, start a key registration, change the MFA setting | All `ok` after login; afterwards each refused with `authn_status.must-authenticate` (`stale`); the account is unchanged |
+| api-015 `@slow` | Step-up once the login is old | 1 | Right after login: `authn-status` for password change, deletion, adding/removing a key, removing an identity, the MFA setting, verifying a key. Wait (real time, ~5 min) until the server reports them stale; then send every call that `STEP_UP_POLICY` marks as step-up: set password, delete the account (last), start and complete a key registration, remove a key, remove an identity, the MFA setting | `ok` (or `no-mfa` for key actions) after login, `stale` afterwards; each call refused with `authn_status.must-authenticate` (`stale`); the account is unchanged |
+| api-016 `@security` | One account cannot change another | 1 | Account B (own browser): an extra unconfirmed address and a security key. Logged in as A (fresh login): remove B's primary and extra address, make B's address primary, resend B's code, remove B's key (by its credential key) | Every call refused (no `_SUCCESS`); B's addresses and keys unchanged; B's mailed code still confirms the address |
+| api-017 | Every changing call is classified | 1 | Read the app bundle (`/static/front-build/…js`); list every RTK Query call with a body to a logged-in service | Each is in `STEP_UP_POLICY` (step-up, not step-up with a reason, or pending). A new call fails the test until someone classifies it; calls that disappeared are reported (soft). The e-mail calls are "pending": waiting for a decision by SUNET |
 
-Not covered: rate limits on the API, and checks of the `Origin` header (OBS-24).
+Not covered: rate limits on the API (except the mail limits, brute-force-008/009), and checks of the `Origin` header (OBS-24).
 
 ### 5.17 ORCID and ESI linking (`linking.spec.ts`)
 
@@ -439,6 +448,25 @@ The account page links the account with ORCID (OpenID Connect against `sandbox.o
 | linking-005 `@security` | Unsolicited ORCID answers | 1 | Start a link (session has a state); call `authorization-response` with the state changed, a made-up state with a code, a made-up state with `error=access_denied`, and nothing | Each ends on eduID's error page: `ctx=oidc_response_unsolicited`, the last `oidc_response_fail`; no ORCID on the account |
 
 Not covered: a completed link and unlinking it in the UI (dev cannot complete one); whether ORCID accepts eduID's client and redirect URI (sandbox ORCID only checks after its sign-in).
+
+### 5.18 Logging in to a university service through SWAMID (`swamid.spec.ts`)
+
+This is how eduID is used in practice: a user opens a university service, chooses an organisation in SWAMID's discovery service (SeamlessAccess, `ds.qa.swamid.se`), logs in at eduID, and eduID sends a SAML answer back to the service. SWAMID's release check (`release-check.qa.swamid.se`, QA federation) plays the service. It shows what it received, so the tests check the answer itself: who the user is, the assurance level, whether MFA was used, and which personal data each kind of service gets. In the organisation list, "eduID staging" is dev.eduid.se (`https://idp.dev.eduid.se/idp.xml`). `src/pages/ReleaseCheckPage.ts` reads the result tables. A helper answers whatever eduID asks (password, security key, "identity required") and records the steps, so a test can also check what was *not* asked.
+
+SeamlessAccess does not work in Playwright's default headless Chromium build ("requestStorageAccess not allowed"), so the file runs Chromium as the full browser (`channel: 'chromium'`). In the Firefox/WebKit and phone selections: swamid-001 and swamid-003 are `@mobile`. swamid-005 and swamid-008 need the virtual authenticator (Chromium).
+
+| ID | Title | P | Steps | Expected |
+|---|---|---|---|---|
+| swamid-001 `@mobile` | Unverified user logs in to a service | 1 | release-check → "Logga in och visa attributen" → search "eduID staging" in the organisation list → eduID login with password | eduID asks for the password, then shows "Logga in: Säkrare inloggningsmetod krävs" (the service wants a verified identity) → "Fortsätt ändå". The service gets `eduPersonPrincipalName` = the account's EPPN@dev.eduid.se, `mail`, assurance AL1 and IAP/low but not AL2 or IAP/medium, no personal identity number; IdP `https://idp.dev.eduid.se/idp.xml`, AuthnContext PasswordProtectedTransport |
+| swamid-002 | Verified user logs in to a service | 1 | `verifiedAccount` (Freja+); as above | Only the password is asked. AL1, AL2, IAP/low and IAP/medium; `personalIdentityNumber` and `norEduPersonNIN` = the verified number |
+| swamid-003 `@mobile` | Single sign-on | 1 | Log in on the eduID dashboard, then open the service and choose eduID | No eduID step at all; the service gets the user's address |
+| swamid-004 `@security` | MFA requested, password session | 1 | Logged in with a password; the service asks for REFEDS MFA (`https://refeds.org/profile/mfa`) | eduID shows "Logga in: med MFA"; the service gets nothing, and there is no "continue anyway" |
+| swamid-005 `@security` | MFA with a security key, then ForceAuthn | 1 | Account with a security key, logged out (remembered user); service asks for REFEDS MFA; then step 2, ForceAuthn | The key is asked for; AuthnContext `https://refeds.org/profile/mfa`, "AuthnContextClassRef status" OK. ForceAuthn: the key is asked for again, a newer Authentication-Instant, "ForceAuthn status" OK |
+| swamid-006 `@security` | ForceAuthn with a password | 1 | Service asks for PasswordProtectedTransport; then ForceAuthn | The password is asked for again although the session exists; newer Authentication-Instant; "ForceAuthn status" OK |
+| swamid-007 `@security` | Personal data per kind of service (entity categories) | 1 | Verified account; log in once, then the release-check services `noec`, `anonymous`, `pseudonymous`, `personalized` and `cocov2-3` (single sign-on) | noec: no attributes. Anonymous and pseudonymous: no name, address, EPPN or ID number; pseudonymous gets one `pairwise-id` that is not the EPPN. Personalized: `subject-id` = EPPN and `mail`, no ID number. CoCo service outside SWAMID: asks for the personal identity number but does not get it |
+| swamid-008 `@security` | Key without PIN/biometrics is not MFA | 1 | Register a key without user verification; service asks for REFEDS MFA (remembered user) | eduID asks for the key **and** the password before the service gets REFEDS MFA (a key with user verification alone is enough, swamid-005) |
+
+Not covered: the ESI and CoCo-from-SWAMID services (eduID releases no `schacHomeOrganization`/`eduPersonScopedAffiliation` and no ESI for these accounts; release-check reports that as "missing"), REFEDS SFA, and services in production SWAMID.
 
 ## 6. Traceability: Java suite → Playwright
 
@@ -464,6 +492,7 @@ Not covered: a completed link and unlinking it in the UI (dev cannot complete on
 | TC_77 | other-device-011 | With a remembered user there is no code field, so "submit without a code" is the same as pressing Fortsätt (other-device-011) |
 | TC_27 | freja-011 | freja-011 checks that verifying the key also verifies the identity |
 | TC_53 | freja-009, freja-011 | Same key verification. TC_53 verifies the identity by letter first (covered by identity-002); its "delete 5 minutes after login" step is TC_56 in the backlog |
+| TC_13, TC_44, TC_45, TC_54, TC_55, TC_57, TC_58 (SWAMID release check) | swamid-001–swamid-008 (`swamid.spec.ts`) | Mapped as a group: the port uses the same release-check site through SWAMID's discovery service, and checks the SAML answer (assurance, REFEDS MFA, ForceAuthn, entity categories) instead of only reaching the page |
 | WCAG_1–7 | accessibility-001–accessibility-009, plus accessibility-010–accessibility-032 | Can now fail; every page, step, dialog and state, English, dark mode, phone width, keyboard checks |
 
 ## 7. Backlog (not yet ported)
@@ -474,7 +503,7 @@ Not covered: a completed link and unlinking it in the UI (dev cannot complete on
 | TC_56 (re-auth dialog when deleting 5 minutes after login) | Needs a long wait, or a server-side session-age control | 3 |
 | TC_81, TC_83, TC_84 | Listed in the Java suite XML but have no test class | n/a |
 | TC_24, TC_59, TC_86, TC_89 (BankID) | Can only check that the BankID IdP is reached | 3 |
-| TC_13, TC_44, TC_45, TC_54, TC_55, TC_57, TC_58 (SWAMID release check); TC_85, TC_87–TC_90, TC_92 (Skolverket DNP); TC_477 | External service providers; separate integration suite | 3 |
+| TC_85, TC_87–TC_90, TC_92 (Skolverket DNP); TC_477 | External service providers; separate integration suite | 3 |
 | TC_43 (support tool) | Needs a support account in a secret store | 2 |
 | TC_34, TC_98 (restore helpers) | Not needed: no shared state | n/a |
 | Antagning_Se, Jira_Sunet_Se, Ladok_Se, Mobile_1, APP_1/2 | Production third parties or native apps; out of scope | n/a |

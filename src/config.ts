@@ -38,6 +38,12 @@ export const config = {
     process.env.EDUID_LETTER_CODE_URL ?? props.letter_proofing_code_url ??
     `https://dashboard.${host}/services/letter-proofing/get-code`,
   testEmailDomain: process.env.EDUID_TEST_EMAIL_DOMAIN ?? 'dev.eduid.sunet.se',
+  /** SWAMID's test service for identity providers, used as "a university service" (swamid.spec.ts). */
+  releaseCheckUrl: (process.env.EDUID_RELEASE_CHECK_URL ?? 'https://release-check.qa.swamid.se').replace(/\/$/, ''),
+  /** How eduID is listed in SWAMID's organisation picker: "eduID staging" is dev.eduid.se. */
+  swamidOrganisation: process.env.EDUID_SWAMID_ORGANISATION ?? 'eduID staging',
+  /** eduID's SAML entity ID, as the service sees it. */
+  idpEntityId: process.env.EDUID_IDP_ENTITY_ID ?? `https://idp.${host}/idp.xml`,
 };
 
 export const hasMagicCookie = config.autotestsCookie.length > 0;

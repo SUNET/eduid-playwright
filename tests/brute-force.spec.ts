@@ -1,5 +1,6 @@
-import { Page } from '@playwright/test';
+import { APIRequestContext, BrowserContext, Page } from '@playwright/test';
 import { test, expect, freshBrowser, App } from '../src/fixtures';
+import { config } from '../src/config';
 import { texts } from '../src/i18n';
 import { codes, addNinCookie } from '../src/helpers/codes';
 import { enterSixDigitCode, errorNotification, fillStable } from '../src/helpers/ui';
@@ -173,5 +174,75 @@ test.describe('Brute-force limits @security', () => {
     const locked = page.getByText(e.accountLocked);
     await expect(page.locator('#user-eppn').or(locked)).toBeVisible({ timeout: 30_000 });
     await expect(locked).toHaveCount(0);
+  });
+});
+
+/** The app's own configuration (service URLs), as the pages read it. */
+async function serviceUrls(request: APIRequestContext): Promise<Record<string, string>> {
+  return (await (await request.get(`${config.baseUrl}/services/jsconfig/config`)).json()).payload;
+}
+const APP_HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
+type Answer = { type: string; payload: { message?: string; csrf_token?: string } };
+
+/** Starts a password reset through the API in its own browser session, with the test CAPTCHA, and asks for the e-mail. */
+async function requestResetMail(context: BrowserContext, email: string): Promise<Answer> {
+  const url = (await serviceUrls(context.request)).reset_password_service_url;
+  let token = (await (await context.request.get(url)).json()).payload.csrf_token as string;
+  const post = async (path: string, data: object): Promise<Answer> => {
+    const answer = (await (await context.request.post(url + path, { headers: APP_HEADERS, data: { ...data, csrf_token: token } })).json()) as Answer;
+    token = answer.payload?.csrf_token ?? token;
+    return answer;
+  };
+  await post('get-captcha', {});
+  expect((await post('captcha', { internal_response: '123456' })).type).toMatch(/_SUCCESS$/);
+  return post('', { email });
+}
+
+/*
+ * Mail bombing: whoever can make eduID send e-mail can flood someone's inbox from eduID's address. These tests
+ * check that repeating the request does not send another mail while the first code is still valid. The code
+ * endpoints of dev return the code that was mailed, so "the same code" means "no new mail". The API messages
+ * are not UI texts, so they are not in src/i18n.ts. The registration code limit is registration-015.
+ */
+test.describe('Limits on e-mail sent by eduID @security', () => {
+  test('brute-force-008 asking again for an e-mail confirmation code, or removing and re-adding the address, sends no new mail', async ({ page, loggedInAccount }) => {
+    const urls = await serviceUrls(page.request);
+    const csrf = async () => (await (await page.request.get(`${urls.personal_data_service_url}all-user-data`)).json()).payload.csrf_token as string;
+    const post = async (path: string, data: object) =>
+      (await (await page.request.post(urls.emails_service_url + path, { headers: APP_HEADERS, data: { ...data, csrf_token: await csrf() } })).json()) as Answer;
+    const address = uniqueEmail('flood');
+    const mailedCode = () => codes.emailConfirmation(page.context(), address, loggedInAccount.eppn!);
+
+    expect((await post('new', { email: address, verified: false, primary: false })).type).toBe('POST_EMAIL_NEW_SUCCESS');
+    const first = await mailedCode();
+
+    for (let i = 0; i < 3; i++) {
+      const resend = await post('resend-code', { email: address });
+      expect.soft(resend.type, `resend ${i + 1}`).toBe('POST_EMAIL_RESEND_CODE_FAIL');
+      expect.soft(resend.payload.message, `resend ${i + 1}`).toBe('still-valid-code');
+    }
+    for (let i = 0; i < 3; i++) {
+      expect((await post('remove', { email: address })).type).toBe('POST_EMAIL_REMOVE_SUCCESS');
+      const again = await post('new', { email: address, verified: false, primary: false });
+      expect.soft(again.payload.message, `re-added ${i + 1}`).toBe('emails.added-and-throttled');
+    }
+    expect(await mailedCode(), 'still the first code: no new mail was sent').toBe(first);
+  });
+
+  test('brute-force-009 a second password-reset mail for the same account is held back, also when asked from another browser', async ({ browser, account }) => {
+    const first = await freshBrowser(browser);
+    expect((await requestResetMail(first.context, account.email)).payload.message).toBe('resetpw.reset-pw-initialized');
+    const code = await codes.resetPassword(first.context, account.eppn!);
+
+    for (let i = 0; i < 2; i++) {
+      const other = await freshBrowser(browser);
+      try {
+        expect.soft((await requestResetMail(other.context, account.email)).payload.message, `browser ${i + 2}`).toBe('resetpw.email-throttled');
+      } finally {
+        await other.context.close();
+      }
+    }
+    expect(await codes.resetPassword(first.context, account.eppn!), 'still the first code: no new mail was sent').toBe(code);
+    await first.context.close();
   });
 });
