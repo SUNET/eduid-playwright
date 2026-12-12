@@ -57,6 +57,8 @@ export const texts = {
       otherDevice: 'Annan enhet',
       cancel: 'Avbryt',
       passkeyButton: 'Logga in med passkey',
+      /** The banner from a rejected background (autofill) passkey request, DEF-04. */
+      passkeyNotSupported: 'Denna webbläsare eller enhet stödjer inte den här typen av säkerhetsnyckel eller passkey.',
       rememberMe: 'Kom ihåg mig på den här enheten',
       wrongCredentials: 'E-postadressen eller lösenordet är felaktigt.',
       accountTerminated: 'Detta konto har avslutats, men finns kvar några dagar. Gör en lösenordsåterställning för att ångra avslutet.',
@@ -323,6 +325,7 @@ export const texts = {
       otherDevice: 'Other device',
       cancel: 'Cancel',
       passkeyButton: 'Log in with passkey',
+      passkeyNotSupported: 'This browser or device does not support this kind of security key or passkey.',
       rememberMe: 'Remember me on this device',
       wrongCredentials: 'The email address or password was incorrect.',
       accountTerminated: 'This account has been terminated, but is still present. Perform a password reset to cancel termination.',

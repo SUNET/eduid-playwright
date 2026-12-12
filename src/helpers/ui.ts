@@ -81,10 +81,16 @@ export async function chooseOtherAuthOption(page: Page, name: string): Promise<v
 }
 
 /**
- * The error notification shown by the app, ignoring the WebAuthn "NotSupportedError"
- * banner that browsers without conditional-UI support got on every login page (DEF-04).
- * DEF-04 is fixed (eduid-front #2528); the filter stays as a guard, and login-014 reports a regression.
+ * The error notification shown by the app, ignoring the banner from a rejected background (autofill)
+ * passkey request that headless Chromium shows on every login page (DEF-04): first the raw
+ * "NotSupportedError", now translated ("Denna webbläsare eller enhet stödjer inte …"). login-014 and
+ * login-016 check the banner itself.
  */
 export function errorNotification(page: Page): Locator {
-  return page.getByRole('alert').filter({ hasNotText: 'NotSupportedError' });
+  const passkeyBanner = new RegExp(['NotSupportedError', texts.sv.login.passkeyNotSupported, texts.en.login.passkeyNotSupported].map(escapeRegExp).join('|'));
+  return page.getByRole('alert').filter({ hasNotText: passkeyBanner });
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
