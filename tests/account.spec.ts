@@ -88,6 +88,32 @@ test.describe('Names and language', () => {
     await expect(page).toHaveURL(/\/start/);
     await expect(app.dashboard.welcomeHeading).toContainText(texts.en.dashboard.welcome);
   });
+
+  test('account-017 an HTTP 500 from the server is shown as an error and the language is not changed', async ({ page, app, loggedInAccount }) => {
+    void loggedInAccount;
+    await app.header.goTo('account');
+    await expect(app.account.languageSwedish).toBeChecked();
+    // Simulated: dev's own 500s are random (OBS-18). This checks the app's handling, not the server.
+    await page.route('**/services/personal-data/user/language', (route) => route.fulfill({ status: 500, body: 'error' }));
+    await app.account.languageEnglish.click();
+    await expect(page.getByRole('alert').filter({ hasText: 'HTTP 500' })).toBeVisible();
+
+    await page.unroute('**/services/personal-data/user/language');
+    await page.reload();
+    await expect(app.account.languageSwedish).toBeChecked();
+  });
+
+  for (const lang of LANGS) {
+    test(`account-018 a request that does not reach the server shows "could not connect" (${lang})`, async ({ page, app, loggedInAccount }) => {
+      void loggedInAccount;
+      await app.header.goTo('account');
+      await setLanguage(page, lang);
+      // The stored language is Swedish, so choosing English sends a request; it is dropped before it leaves.
+      await page.route('**/services/personal-data/user/language', (route) => route.abort('connectionrefused'));
+      await app.account.languageEnglish.click();
+      await expect(page.getByRole('alert').filter({ hasText: texts[lang].errors.connectionFailed })).toBeVisible();
+    });
+  }
 });
 
 test.describe('Email addresses', () => {

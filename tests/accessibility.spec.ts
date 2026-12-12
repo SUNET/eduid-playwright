@@ -366,6 +366,14 @@ test.describe('WCAG 2.1 AA: dialogs and filled-in states', () => {
     await step(page, testInfo, 'reset-enter-code@error');
   });
 
+  test('accessibility-037 reset password: the confirm page reached from login with the address typed in', async ({ page, app }, testInfo) => {
+    await app.start.openLogin();
+    await fillStable(app.login.username, uniqueEmail());
+    await app.login.forgotPassword.click();
+    await expect(app.resetPassword.goBack).toBeVisible();
+    await step(page, testInfo, 'reset-confirm-email');
+  });
+
   test('accessibility-021 security: name-key dialog, verify-key dialog, a listed key, security-check dialog', async ({ page, app, loggedInAccount }, testInfo) => {
     void loggedInAccount;
     await VirtualAuthenticator.attach(page);
