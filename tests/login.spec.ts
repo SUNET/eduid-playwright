@@ -177,4 +177,30 @@ test.describe('Passkey autofill support', () => {
     expect(await page.evaluate(() => (window as unknown as { __conditionalGets: number }).__conditionalGets)).toBe(0);
     await expect(page.getByRole('alert').filter({ hasText: 'NotSupportedError' })).toHaveCount(0);
   });
+
+  for (const lang of LANGS) {
+    test(`login-016 a background passkey request that the browser rejects shows no error banner (${lang}) [known defect DEF-04]`, async ({ page, app }) => {
+      test.fail(true, 'DEF-04 (reopened 2026-12-12): a rejected conditional passkey request is shown as an error banner');
+      // Headless Chromium reports conditional UI as available and then rejects the request with this error;
+      // simulate exactly that in every engine. The user has done nothing, so nothing should be shown.
+      await page.addInitScript(() => {
+        const w = window as unknown as { __rejectedConditionalGets: number };
+        w.__rejectedConditionalGets = 0;
+        PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(true);
+        const get = navigator.credentials.get.bind(navigator.credentials);
+        navigator.credentials.get = (options) => {
+          if (options?.mediation !== 'conditional') return get(options);
+          w.__rejectedConditionalGets++;
+          return Promise.reject(new DOMException("Resident credentials or empty 'allowCredentials' lists are not supported at this time.", 'NotSupportedError'));
+        };
+      });
+      await app.start.openLogin();
+      await setLanguage(page, lang);
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __rejectedConditionalGets: number }).__rejectedConditionalGets)).toBeGreaterThan(0);
+      await expect(app.login.passkey).toBeVisible();
+      // Deliberate wait window for a negative check: the banner appears shortly after the rejection.
+      await page.waitForTimeout(2_000);
+      await expect(page.getByRole('alert').filter({ hasText: texts[lang].login.passkeyNotSupported })).toHaveCount(0);
+    });
+  }
 });
