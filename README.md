@@ -87,7 +87,7 @@ Results are written to:
 * `coverage/js-coverage.json`: the uncovered line numbers per file
 * `npm run coverage:report` rebuilds the reports from `coverage/raw/` (for example after running a single file with `COVERAGE=1 npx playwright test tests/login.spec.ts --project=chromium`)
 
-Read the numbers relatively: importing a module runs its top-level lines, so every file has covered lines as soon as the app loads. Only the test's own `page` is measured, not second browsers (`freshBrowser`) or account creation. Firefox and WebKit have no coverage API.
+Read the numbers relatively: importing a module runs its top-level lines, so every file has covered lines as soon as the app loads. Every page of the test's context and of second browsers (`freshBrowser`) is measured, including new tabs; account creation is not. The counts are read just before each navigation (the page pauses briefly in a `beforeunload` debugger statement), so code that runs right before a jump to an IdP is counted too. Firefox and WebKit have no coverage API.
 
 > Traces and HTML reports record network traffic, including the magic cookie and the passwords of the generated test accounts. Treat them as internal: they are git-ignored, so keep CI artifacts private.
 
