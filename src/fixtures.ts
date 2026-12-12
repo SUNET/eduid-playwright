@@ -14,7 +14,7 @@ import { OtherDevicePage } from './pages/OtherDevicePage';
 import { RefIdpPage } from './pages/RefIdpPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { StartPage } from './pages/StartPage';
-import { coverageEnabled, flushJsCoverage, saveJsCoverage, startJsCoverage } from './helpers/jsCoverage';
+import { coverageEnabled, finishJsCoverage, flushJsCoverage, measureContext } from './helpers/jsCoverage';
 
 export class App {
   readonly start: StartPage;
@@ -100,6 +100,7 @@ export async function freshBrowser(browser: Browser, options: BrowserContextOpti
   const context = await browser.newContext({ baseURL: config.baseUrl, locale: 'sv-SE', ...options });
   await addMagicCookie(context);
   const page = await context.newPage();
+  if (coverageEnabled(browser.browserType().name())) await measureContext(context);
   return { context, page, app: new App(page) };
 }
 
@@ -172,11 +173,11 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     }
   },
 
-  page: async ({ page, browserName }, use, testInfo) => {
+  page: async ({ page, browserName }, use) => {
     if (!coverageEnabled(browserName)) return use(page);
-    await startJsCoverage(page);
+    await measureContext(page.context());
     await use(page);
-    await saveJsCoverage(page, testInfo);
+    await finishJsCoverage();
   },
 
   app: async ({ page }, use) => {
