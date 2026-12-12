@@ -1,4 +1,5 @@
-import { freshBrowser, freshBrowserWithKey, test, expect, verifyKeyWithFreja } from '../src/fixtures';
+import { Page } from '@playwright/test';
+import { App, freshBrowser, freshBrowserWithKey, test, expect, verifyKeyWithFreja } from '../src/fixtures';
 import { LANGS, texts } from '../src/i18n';
 import { VirtualAuthenticator } from '../src/helpers/webauthn';
 import { fillStable, setLanguage } from '../src/helpers/ui';
@@ -111,6 +112,88 @@ test.describe('Security keys and MFA', () => {
       await app.login.mfaSecurityKey.click();
     }
     await expect(app.security.keysSection).toContainText(texts.sv.security.noKeys, { timeout: 20_000 });
+  });
+});
+
+test.describe('Several security keys', () => {
+  // Registers a first key, then a second, distinct one. The second registration is a step-up action
+  // (the account now has MFA), so it re-authenticates with the first key before naming the new one.
+  // A single virtual authenticator cannot register twice ("already registered"), so the second key is
+  // its own authenticator; the first is silenced during the create ceremony so the new one answers.
+  async function registerTwoKeys(page: Page, app: App): Promise<{ keyA: VirtualAuthenticator; keyB: VirtualAuthenticator }> {
+    const keyA = await VirtualAuthenticator.attach(page);
+    await app.header.goTo('security');
+    await app.security.addKey('mk-key-1');
+
+    await app.security.addSecurityKey.click();
+    await app.security.securityConfirmAccept.click();
+    await app.login.mfaSecurityKey.click(); // re-auth: only keyA holds a credential, so keyA answers
+    await expect(app.security.keyNameInput).toBeVisible({ timeout: 30_000 });
+
+    const keyB = await VirtualAuthenticator.attach(page);
+    await keyA.setAutomaticPresence(false); // keyA is already registered; let keyB answer the create
+    await fillStable(app.security.keyNameInput, 'mk-key-2');
+    await app.security.keyNameSubmit.click();
+    await app.security.verifyModalNotNow.click();
+    await keyA.setAutomaticPresence(true);
+    await expect(app.security.keyRow('mk-key-2')).toBeVisible();
+    return { keyA, keyB };
+  }
+
+  test('security-key-014 a second, distinct security key can be added and both are listed', async ({ page, app, loggedInAccount }) => {
+    void loggedInAccount;
+    const { keyA, keyB } = await registerTwoKeys(page, app);
+
+    await expect(app.security.keyRow('mk-key-1')).toBeVisible();
+    await expect(app.security.keyRow('mk-key-2')).toBeVisible();
+    await expect(app.security.keysSection.locator('figure')).toHaveCount(2);
+    expect(await keyA.credentialCount()).toBe(1);
+    expect(await keyB.credentialCount()).toBe(1);
+    await expect(app.security.alwaysUseKeyToggle).toBeChecked();
+
+    await app.header.goTo('start');
+    await expect(app.dashboard.statusOverview).toContainText(texts.sv.dashboard.enhancedSecurity);
+  });
+
+  test('security-key-015 with two keys registered, login succeeds with either one on its own @security', async ({ page, app, browser, loggedInAccount }) => {
+    const { keyA, keyB } = await registerTwoKeys(page, app);
+
+    // Each key is a full second factor on its own: logging in needs only one of them (e.g. a lost primary
+    // still leaves the backup working).
+    for (const key of [keyA, keyB]) {
+      const other = await freshBrowserWithKey(browser, key);
+      await other.app.start.openLogin();
+      await other.app.login.login(loggedInAccount.email, loggedInAccount.password);
+      await expect(other.page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.login.mfaHeading);
+      await other.app.login.mfaSecurityKey.click();
+      await expect(other.page).toHaveURL(/\/start/, { timeout: 30_000 });
+      await other.context.close();
+    }
+  });
+
+  test('security-key-016 removing one of two keys leaves the other, and login still requires it', async ({ page, app, browser, loggedInAccount }) => {
+    const { keyA } = await registerTwoKeys(page, app);
+
+    // Remove the second key. Removing a key is a step-up action: either directly, or via a security
+    // check that re-authenticates with a (still-registered) key.
+    await app.security.removeKeyFor('mk-key-2').click();
+    const accept = page.locator('#security-confirm-modal-accept-button');
+    if (await accept.waitFor({ timeout: 5_000 }).then(() => true, () => false)) {
+      await accept.click();
+      await app.login.mfaSecurityKey.click();
+    }
+    await expect(app.security.keyRow('mk-key-2')).toHaveCount(0, { timeout: 20_000 });
+    await expect(app.security.keyRow('mk-key-1')).toBeVisible();
+    await expect(app.security.keysSection).not.toContainText(texts.sv.security.noKeys);
+
+    // MFA is still required and the remaining key logs in.
+    const other = await freshBrowserWithKey(browser, keyA);
+    await other.app.start.openLogin();
+    await other.app.login.login(loggedInAccount.email, loggedInAccount.password);
+    await expect(other.page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.login.mfaHeading);
+    await other.app.login.mfaSecurityKey.click();
+    await expect(other.page).toHaveURL(/\/start/, { timeout: 30_000 });
+    await other.context.close();
   });
 });
 

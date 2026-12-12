@@ -406,8 +406,8 @@ The extra full runs for v1.1 exposed races in shared helpers that the original t
 * **Gaps that can be tested on dev** (from the uncovered lines):
   1. **Registration with an identity** (covered since by registration-017–019): signing up with eIDAS/Freja+ instead of only e-mail, including the "identity already registered, replace?" collision (`SignupEntry`, `SignupExternalReturnHandler`, `SignupInfo`; 21–66 % covered).
   2. **Reset password with the code in another browser** (`ResetPasswordEnterCode`, 29 %; covered since by reset-password-008–010). The page is reached through "Använd din kod" on the reset start page.
-  3. **Names of a verified identity in the UI:** choosing the given name to display, and updating the names from the population register (`PersonalDataForm`, 42 %). api-011 checks the rule through the API only.
-  4. **The six code boxes:** pasting a code and moving back with Backspace (`ResponseCodeForm`, 46 %). The tests type one digit per box.
+  3. **Names of a verified identity in the UI** (covered since by identity-005/006): choosing the given name to display, and updating the names from the population register (`PersonalDataForm`, 42 %). api-011 checks the rule through the API only.
+  4. **The six code boxes** (covered since by reset-password-011/012): pasting a code and moving back with Backspace (`ResponseCodeForm`, 46 %). The tests type one digit per box.
   5. **ORCID and ESI after linking** (`Orcid` 48 %, `Ladok` 75 %): cannot be done on dev (see linking-001–005).
 * **Not gaps:**
   * `publicKeyCredentialToJSON`/`parseOptionsFromJSON` (19 %/38 %) are fallbacks for browsers without the WebAuthn JSON methods, which Chromium has.
@@ -424,6 +424,24 @@ Two of the gaps from the JavaScript coverage are closed. They are tested in Chro
   * A reset started in one browser can be finished in another.
   * A code with another registered or an unknown address gets the general "Det gick inte att fortsätta…", which reveals nothing about the address. The code still works afterwards with its own address.
 * **Observations:** OBS-27 (two text inconsistencies), OBS-28 (language lost on the IdP round trip).
+
+### Added on 2026-12-11 (display name and name refresh; code-box paste and Backspace)
+
+The last two UI gaps from the JavaScript coverage are closed (`PersonalDataForm`, `ResponseCodeForm`).
+* **Choosing the display name** (identity-005): with more than one given name ("Anna Maria"), the names editor shows a chip per given name; removing one and saving sets the display name (`chosen_given_name`) to the rest, e.g. "Maria". The given names themselves stay read-only (as api-010/011 check through the API).
+* **Refreshing names from the register** (identity-006, Chromium): "Uppdatera … från folkbokföringen" re-fetches the official first/last name. The endpoint is **rate-limited** ("För många försök att uppdatera namnen …"), so the test clicks once and never retries, and it treats dev's intermittent HTTP 5xx (OBS-18) as a skip, not a failure. It is kept out of the Firefox/WebKit selection for the same reason; the flow does not depend on the engine.
+* **The six code boxes** (reset-password-011/012):
+  * **Backspace** steps back from an empty box and erases a filled one, so a mistyped code can be corrected.
+  * **Pasting** a six-digit code into the first box fills all six. A pasted code does not auto-submit (typing the last digit does), so the paste is checked on the "enter code" page, which has an explicit "Fortsätt" button. Driving the system clipboard is reliable only in Chromium, where coverage is measured, so that test is Chromium-only.
+* **Re-proofing a verified identity is safe** (identity-007, `@security`): on an account already verified with Freja+ (person A), re-running the Freja+ proofing through the hidden `verify-identity` call and authenticating at the reference IdP as a different person B does not replace A — the account keeps A's number and names. This is the Swedish-path sibling of the eIDAS finding that the developer accepted as intended (see the private report, finding 1); here the behaviour is correct, so it is kept as a positive regression test rather than a finding.
+
+### Added on 2026-12-11 (several security keys on one account)
+
+A user can register more than one security key (a backup for a lost primary). The suite had only single-key tests; security-key-014–016 cover two keys.
+* **Adding a second key is a step-up action.** Once the account has one key (MFA), adding another opens the "Säkerhetsskäl / log in again" dialog and re-authenticates with the existing key before the new key is named — the same path as removing a key or changing the preference.
+* **A virtual authenticator cannot register twice.** The second `create()` on the same authenticator is rejected with "Den här säkerhetsnyckeln eller passkeyn är redan registrerad" (WebAuthn `excludeCredentials`). A second, distinct key therefore needs its **own** `VirtualAuthenticator`; the first is silenced during the create ceremony (new `setAutomaticPresence(false)` on the helper) so the new one answers, and re-enabled for later logins. The re-auth ceremony before naming still runs against the first key alone.
+* **Either key logs in on its own** (security-key-015): with two keys registered, a fresh browser carrying only key A, then only key B, each completes MFA — a lost primary still leaves the backup working.
+* **Removing one of two keys** (security-key-016) leaves the other listed (not "no keys"), and login still requires MFA and succeeds with the remaining key. No defects found; kept as positive regression tests.
 
 ## 6. Conclusion and recommendations
 

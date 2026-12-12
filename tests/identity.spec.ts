@@ -1,7 +1,30 @@
-import { test, expect } from '../src/fixtures';
+import { APIRequestContext } from '@playwright/test';
+import { test, expect, verifyIdentityWithFreja } from '../src/fixtures';
+import { config } from '../src/config';
 import { LANGS, texts } from '../src/i18n';
 import { addNinCookie, codes } from '../src/helpers/codes';
+import { randomPerson } from '../src/helpers/testdata';
 import { errorNotification, fillStable, setLanguage } from '../src/helpers/ui';
+
+const APP_HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
+
+/** The personal-data service's view of the logged-in user, with the CSRF token and verified number. */
+async function userNames(request: APIRequestContext) {
+  const cfg = (await (await request.get(`${config.baseUrl}/services/jsconfig/config`)).json()).payload;
+  const p = (await (await request.get(`${cfg.personal_data_service_url}all-user-data`)).json()).payload;
+  return {
+    given_name: p.given_name as string,
+    surname: p.surname as string,
+    chosen_given_name: p.chosen_given_name as string | undefined,
+    csrf_token: p.csrf_token as string,
+    nin: p.identities?.nin as { number: string; verified: boolean } | undefined,
+  };
+}
+
+/** The SAML service that the Freja+ (and eIDAS/BankID) identity proofing posts to. */
+async function samlServiceUrl(request: APIRequestContext): Promise<string> {
+  return (await (await request.get(`${config.baseUrl}/services/jsconfig/config`)).json()).payload.bankid_service_url as string;
+}
 
 test.describe('Identity page', () => {
   for (const lang of LANGS) {
@@ -80,5 +103,92 @@ test.describe('Verify identity', () => {
     await app.identity.ninInput.pressSequentially('190001011234'); // fails the Luhn check
     await app.identity.ninInput.blur();
     await expect(app.identity.addNin).toBeDisabled();
+  });
+});
+
+test.describe('Names of a verified identity', () => {
+  // The display-name select only lets you choose when there is more than one given name, so these
+  // tests verify a two-given-name identity ("Anna Maria"); the national ID number comes from the
+  // worker's own pool (loggedInAccount). api-010/011 cover the same rules through the API only.
+
+  test('identity-005 with several given names, one can be chosen as the display name', async ({ page, app, loggedInAccount }) => {
+    test.setTimeout(3 * 60_000);
+    const surname = loggedInAccount.surName;
+    await verifyIdentityWithFreja(page, { ...loggedInAccount, givenName: 'Anna Maria' });
+    await app.header.goTo('identity');
+
+    // Both given names make up the display name to begin with, and the names are shown read-only.
+    await expect(app.identity.shownGivenName).toHaveText('Anna Maria');
+    await expect(app.identity.shownSurname).toHaveText(surname);
+    await expect(app.identity.shownDisplayName).toHaveText(`Anna Maria ${surname}`);
+
+    // Drop "Anna" from the display name and save.
+    await app.identity.changeNames.click();
+    await app.identity.removeGivenName('Anna').click();
+    await app.identity.saveNames.click();
+
+    // The display name is now just "Maria <surname>"; the full given names are unchanged.
+    await expect(app.identity.shownDisplayName).toHaveText(`Maria ${surname}`);
+    await expect(app.identity.shownGivenName).toHaveText('Anna Maria');
+    expect(await userNames(page.request)).toMatchObject({ given_name: 'Anna Maria', surname, chosen_given_name: 'Maria' });
+  });
+
+  test('identity-006 the names can be refreshed from the population register', async ({ page, app, loggedInAccount, browserName }) => {
+    // refresh-official-user-data is a Navet lookup that dev answers with 5xx under load (OBS-18); the flow
+    // itself does not depend on the browser engine, so it is checked in Chromium only to stay reliable.
+    test.skip(browserName !== 'chromium', 'refresh-official-user-data is too 5xx-prone on dev under cross-browser load');
+    test.setTimeout(3 * 60_000);
+    await verifyIdentityWithFreja(page, { ...loggedInAccount, givenName: 'Anna Maria' });
+    await app.header.goTo('identity');
+    await app.identity.changeNames.click();
+
+    // One click re-fetches the names; the endpoint is rate-limited, so it must not be retried. dev sometimes
+    // answers 5xx (OBS-18); treat that as an environment problem and skip rather than fail.
+    const response = page.waitForResponse((r) => r.url().includes('refresh-official-user-data'), { timeout: 20_000 });
+    await app.identity.refreshNames.click();
+    const status = (await response).status();
+    test.skip(status >= 500, `dev answered HTTP ${status} to refresh-official-user-data (OBS-18)`);
+
+    // The shown names now reflect the register (what all-user-data holds); typically no longer "Anna Maria".
+    const official = await userNames(page.request);
+    await expect(app.identity.shownGivenName).toHaveText(official.given_name);
+    await expect(app.identity.shownSurname).toHaveText(official.surname);
+  });
+});
+
+test.describe('Re-proofing a verified identity', () => {
+  test('identity-007 a verified Swedish identity is not replaced by a second Freja+ proofing as another person @security', async ({ page, app, loggedInAccount }) => {
+    test.setTimeout(3 * 60_000);
+    const saml = await samlServiceUrl(page.request);
+
+    // Person A is verified with Freja+ at the reference IdP.
+    await verifyIdentityWithFreja(page, loggedInAccount);
+    const before = await userNames(page.request);
+    expect(before.nin?.verified).toBe(true);
+    await page.goto('/identity');
+    await expect(app.identity.verifiedNin).toBeVisible();
+    await expect(app.identity.verifyOptions).toHaveCount(0); // the UI no longer offers a new proofing
+
+    // Start a fresh Freja+ proofing with the call the UI hides, and authenticate as a different person B.
+    const b = randomPerson();
+    expect(b.identityNumber).not.toBe(before.nin?.number);
+    const start = await (await page.request.post(`${saml}verify-identity`, {
+      headers: APP_HEADERS,
+      data: { method: 'freja', frontend_action: 'verifyIdentity', csrf_token: before.csrf_token },
+    })).json();
+    const location = start.payload?.location as string | undefined;
+    if (location) {
+      // The IdP may well authenticate B; the point is that the backend must not apply B to this account.
+      await addNinCookie(page.context(), b.identityNumber);
+      await page.goto(location);
+      await app.refIdp.authenticateAs(b).catch(() => undefined);
+      await page.waitForLoadState('networkidle').catch(() => undefined);
+    }
+
+    // The account still describes person A only: B's number and names did not replace A's.
+    const after = await userNames(page.request);
+    expect(after.nin?.number).toBe(before.nin?.number);
+    expect(after.given_name).toBe(before.given_name);
+    expect(after.surname).toBe(before.surname);
   });
 });
