@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | TEST_SPECIFICATION.md |
-| Version | 1.18, 2026-12-11 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011; forged IP on the other-device page: other-device-016; every service: api-012–api-014; step-up with an old login: api-015; 1.15, 2026-12-11: ORCID and ESI (Ladok) linking, linking-001–linking-005; scan of the ESI list, accessibility-034; 1.16: registration with a digital ID, registration-017–019; reset code in another browser, reset-password-008–010; scans accessibility-035/036; 1.17, 2026-12-11: the remaining UI gaps from the JavaScript coverage — choosing the display name and refreshing names from the population register, identity-005/006; the six code boxes' Backspace and paste, reset-password-011/012; a verified Swedish identity is not swapped by re-proofing as another person, identity-007; 1.18, 2026-12-11: several security keys on one account — adding a second distinct key, logging in with either key, and removing one of two, security-key-014–016) |
+| Version | 1.19, 2026-12-12 (1.1: Freja+ identity verification, `verifiedAccount` fixture; 1.2: eIDAS; 1.3: security keys in registration; 1.4: login with other device, all variants; 1.5: WCAG scans of every page, step, dialog and variant; 1.6: mobile devices; 1.7: desktop Firefox and Safari; 1.8: brute-force limits; 1.9: redirects and output escaping; 1.10: test IDs named after the spec file, e.g. `login-003`, see §8; 1.11: the language switch and the page language; 1.12: help page, all topics, contact and links to it; 1.13, 2026-11-26: browser support notice, passkey autofill gate (login-014, closes DEF-04), cancelling a security key registration; 1.14, 2026-12-10: long IPv6 address on the phone (mobile-016, DEF-19); the phone overflow check compares with the device width; Firefox and WebKit also run other-device, Freja+ and eIDAS; security-key-007 checks the passkey button and autofill separately; backend API checks: session, CSRF, CORS, logout, api-001–api-008; code expiry and resend limits: registration-014/015, account-016, reset-password-007; cancel at the code step: registration-016 (DEF-20); names: api-009–api-011; forged IP on the other-device page: other-device-016; every service: api-012–api-014; step-up with an old login: api-015; 1.15, 2026-12-11: ORCID and ESI (Ladok) linking, linking-001–linking-005; scan of the ESI list, accessibility-034; 1.16: registration with a digital ID, registration-017–019; reset code in another browser, reset-password-008–010; scans accessibility-035/036; 1.17, 2026-12-11: the remaining UI gaps from the JavaScript coverage — choosing the display name and refreshing names from the population register, identity-005/006; the six code boxes' Backspace and paste, reset-password-011/012; a verified Swedish identity is not swapped by re-proofing as another person, identity-007; 1.18, 2026-12-11: several security keys on one account — adding a second distinct key, logging in with either key, and removing one of two, security-key-014–016; 1.19, 2026-12-12: further gaps from the JavaScript coverage — empty login form, login-015; reload at the code step and on the completed page, registration-020/021; HTTP 500 and no connection, account-017/018; wrong CAPTCHA, cancel at the CAPTCHA and the confirm page from login, reset-password-013–016; closing the key name dialog, security-key-017; removing an identity with a step-up, identity-008; resetting the display name, identity-009 (DEF-22); scan of the reset confirm page, accessibility-037) |
 | System under test | eduID web front end and back end on **dev.eduid.se** (staging), front-end build `index.staging.js?15111f1a2c06cc09fd32` |
 | Test code | `tests/*.spec.ts` |
 | Related | [TEST_PROTOCOL.md](TEST_PROTOCOL.md) (results); the Java suite is in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests) |
@@ -119,6 +119,7 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | login-012 | "Not you?" | 2 | Remembered user → Not you → log in as another user | Second user is logged in |
 | login-013 | Password needed after logout | 1 | Log in, log out, log in again | The password field is empty and required |
 | login-014 | No passkey autofill support | 2 | Remove conditional-UI support before the app starts (`isConditionalMediationAvailable` → false), open the login page | The passkey button is shown, the app makes no conditional passkey request, and no "NotSupportedError" banner appears (DEF-04; needs the eduid-front change that gates the request, PR #2528) |
+| login-015 | Empty login form | 2 | Open login; press Enter in the empty username field; then type a username | Both fields show "Fältet kan inte vara tomt", the login button stays disabled, no login; typing removes that field's message |
 
 ### 5.3 Registration (`registration.spec.ts`)
 | ID | Title | P | Steps | Expected |
@@ -141,6 +142,8 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | registration-017 | Register with a Freja+ identity another account holds | 1 | Account A verified with Freja+ as person P → in a new browser: Skapa eduID → Freja+ → reference IdP as P → "Fortsätt med nytt konto" → e-mail → terms → code → suggested password → log in; then log in as A | Dialog "Identitet redan bekräftad" says the identity moves. E-mail step: "Din identitet har verifierats", P's names filled in and read-only, no CAPTCHA. New account: P's number verified, P's names. A: no verified identity |
 | registration-018 (en) | Close the "identity already registered" dialog | 2 | As registration-017 in an English browser, but close the dialog; then log in as A | English dialog texts; back on the method choice, no e-mail step; A keeps the verified identity |
 | registration-019 | Register with eIDAS | 2 | Skapa eduID → eIDAS → test country XA (the worker's person) → (move the identity if an earlier test holds it) → e-mail → terms → code → password → log in | E-mail step shows the person's names; the account has a verified eIDAS identity and the person's names |
+| registration-020 | Reload at the e-mail code step | 2 | Name and e-mail → CAPTCHA → terms; reload on the code step; enter the code → password → log in | The code step is shown again with the address; no new code is sent; the code still works and the account logs in |
+| registration-021 | Reload on the completed page | 2 | Register with e-mail to "Slutfört"; reload | The registration start page ("Lägg till inloggningsmetod"); the account just created logs in |
 | registration-012 | HTML/script in name | 1 | First name `<b>…<img onerror>` | Shown as literal text; no element injected; no script run |
 
 ### 5.4 Dashboard, navigation, access control (`dashboard.spec.ts`)
@@ -175,6 +178,8 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | account-014 | Weak password | 2 | `test` | Save is disabled |
 | account-015 | Delete account | 1 | Delete eduID → confirm → log in again | Login rejected |
 | account-016 (sv/en) | Resend limit for the e-mail code | 2 | Add an address, open the code dialog, "Skicka ny kod" at once; then enter the first code | "Vi kan bara skicka en kod var 5:e minut…"; the first code still confirms the address |
+| account-017 | HTTP 500 from the server (simulated) | 2 | Account page; answer `user/language` with HTTP 500; choose English; reload | "HTTP 500" error notification; Svenska is still the stored language |
+| account-018 (sv/en) | No connection to the server (simulated) | 2 | Account page; drop the `user/language` request; choose English | "Det gick inte att ansluta till servern. Försök igen senare." / "Failed to contact the server. Please try again later." |
 
 ### 5.6 Reset password (`reset-password.spec.ts`)
 | ID | Title | P | Steps | Expected |
@@ -191,6 +196,10 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | reset-password-010 `@security` | A code works only with its own address | 1 | Start a reset for account X; in another browser enter X's code with another registered address and with an unknown one; then with X's address | "Det gick inte att fortsätta återställningen…" for both, no password step; with X's address the code still works |
 | reset-password-011 | Correct a code box with Backspace | 2 | At the code step type five digits; Backspace steps back from the empty sixth box and erases the fifth; enter the code again | The fifth box clears; re-entering the six digits is accepted and the password step shows |
 | reset-password-012 (Chromium) | Paste a code into the boxes | 2 | On the "enter code" page paste a six-digit code into the first box; "Fortsätt" | All six boxes fill from the paste; the code is accepted and the password step shows |
+| reset-password-013 | Wrong CAPTCHA answer in reset password | 2 | Reset password, e-mail; answer the CAPTCHA wrong; then right | Error "Det uppstod ett problem med verifieringen…", still on the CAPTCHA step with a new image; the right answer leads to the code step |
+| reset-password-014 | Cancel at the CAPTCHA | 3 | Reset password, e-mail; "Avbryt" on the CAPTCHA step | Back on the login page |
+| reset-password-015 (sv/en) | Reset with the address typed at login | 2 | Type the address at login, "Glömt ditt lösenord?"; "Skicka e-post" → CAPTCHA | "Starta processen för återställning av konto" with the typed address and no address field; then the CAPTCHA and the code step for that address |
+| reset-password-016 | "Tillbaka" on the confirm page | 3 | As reset-password-015, but "Tillbaka" | Back on the login page; the password still works |
 
 ### 5.7 Security keys and passkeys (`security-key.spec.ts`, Chromium only)
 | ID | Title | P | Steps | Expected |
@@ -211,6 +220,7 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | security-key-014 | Add a second, distinct key | 2 | Add one key, then add a second (step-up re-auth with the first, new authenticator for the second) | Both keys listed (two rows); each authenticator holds one credential; dashboard still "Ökad säkerhet" |
 | security-key-015 | Login with either of two keys | 1 | Register two keys; log in from a fresh browser carrying only key A, then only key B | MFA is required and succeeds with each key on its own |
 | security-key-016 | Remove one of two keys | 2 | Register two keys; remove the second (step-up re-auth); log in from a fresh browser with the first | Only the first key remains (not "no keys"); login still requires MFA and the remaining key logs in |
+| security-key-017 | Close the name dialog | 2 | "Säkerhetsnyckel", close the name dialog (✕); then add a key | No credential is created and no key is listed; adding a key afterwards works |
 
 ### 5.8 Identity (`identity.spec.ts`)
 | ID | Title | P | Steps | Expected |
@@ -222,6 +232,8 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 | identity-005 | Choose the display name | 2 | Verify an identity with two given names ("Anna Maria"); in the names editor remove the "Anna" chip; save | Display name becomes "Maria <surname>"; the full given names are unchanged; `chosen_given_name` is "Maria" |
 | identity-006 (Chromium) | Refresh names from the register | 2 | In the names editor of a verified identity click "Uppdatera … från folkbokföringen" once (the endpoint is rate-limited) | The shown names match the register's official ones (`all-user-data`); a transient 5xx (OBS-18) skips the test |
 | identity-007 `@security` | A verified identity is not swapped by re-proofing | 1 | On a Freja+-verified account (person A) POST a second `verify-identity` (`method: freja`) and authenticate at the reference IdP as a different person B | The account still shows A's number and names; B is not applied |
+| identity-008 (Chromium) | Removing the identity needs a step-up | 2 | Freja+-verified account; add a security key; remove the identity | A security check instead of the plain confirm dialog; after re-authentication with the key the identity is removed (verification options shown) |
+| identity-009 | Reset the display name | 3 | Verify "Anna Maria"; choose "Maria" as display name; then remove that chip too and save | The display name is "Anna Maria <surname>" again. **Fails: DEF-22** (Save sends the old choice "Maria") |
 
 ### 5.8.1 Identity with Freja+ (`freja.spec.ts`)
 | ID | Title | P | Steps | Expected |
@@ -321,6 +333,7 @@ Every scan: axe-core with the WCAG 2.0/2.1 A and AA rules. *Serious* and *critic
 | accessibility-034 | Account: the open ESI university list and the refusal; the list's combobox is a known issue (DEF-11) | 3 |
 | accessibility-035 | Registration with a digital ID: the "identity already registered" dialog and the e-mail step | 2 |
 | accessibility-036 | Reset password: the "enter code" page, also with the missing-address message | 2 |
+| accessibility-037 | Reset password: the confirm page reached from login with the address typed in | 2 |
 
 Not automated (manual review needed): 200% zoom and text spacing, screen-reader reading order and announcements beyond K2, meaningful alt texts and link texts, and the remaining WCAG criteria that tools cannot judge.
 
@@ -507,6 +520,7 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | accessibility-034 | NEW-83 | — |
 | accessibility-035 | NEW-90 | — |
 | accessibility-036 | NEW-91 | — |
+| accessibility-037 | NEW-112 | — |
 | account-001 | TC_1.8 | TC_1 |
 | account-002 | TC_9 | TC_9 |
 | account-003 | TC_14 | TC_14 |
@@ -523,6 +537,8 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | account-014 | TC_22 | TC_22 |
 | account-015 | TC_33 | TC_33 |
 | account-016 | NEW-67 | — |
+| account-017 | NEW-103 | — |
+| account-018 | NEW-104 | — |
 | api-001 | NEW-57 | — |
 | api-002 | NEW-58 | — |
 | api-003 | NEW-59 | — |
@@ -590,6 +606,8 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | identity-005 | NEW-92 | — |
 | identity-006 | NEW-93 | — |
 | identity-007 | NEW-96 | — |
+| identity-008 | NEW-110 | — |
+| identity-009 | NEW-111 | — |
 | linking-001 | NEW-78 | — |
 | linking-002 | NEW-79 | — |
 | linking-003 | NEW-80 | — |
@@ -608,6 +626,7 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | login-011 | TC_68 | TC_68 |
 | login-012 | TC_67 | TC_67 |
 | login-013 | TC_48 | TC_48 |
+| login-015 | NEW-100 | — |
 | mobile-001 | NEW-24 | — |
 | mobile-002 | NEW-25 | — |
 | mobile-003 | NEW-33 | — |
@@ -659,6 +678,8 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | registration-017 | NEW-84 | — |
 | registration-018 | NEW-85 | — |
 | registration-019 | NEW-86 | — |
+| registration-020 | NEW-101 | — |
+| registration-021 | NEW-102 | — |
 | reset-password-001 | TC_23.1 | TC_23 |
 | reset-password-002 | TC_23 | TC_23 |
 | reset-password-003 | NEW-18 | — |
@@ -671,6 +692,10 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | reset-password-010 | NEW-89 | — |
 | reset-password-011 | NEW-94 | — |
 | reset-password-012 | NEW-95 | — |
+| reset-password-013 | NEW-105 | — |
+| reset-password-014 | NEW-106 | — |
+| reset-password-015 | NEW-107 | — |
+| reset-password-016 | NEW-108 | — |
 | security-key-001 | TC_46.1 | TC_46 |
 | security-key-002 | TC_46 | TC_46 |
 | security-key-003 | NEW-20 | — |
@@ -687,6 +712,7 @@ Until v1.10 the tests had IDs from the Java suite (`TC_n`, `TC_n.m`, `TC_nb`), `
 | security-key-014 | NEW-97 | — |
 | security-key-015 | NEW-98 | — |
 | security-key-016 | NEW-99 | — |
+| security-key-017 | NEW-109 | — |
 | start-page-001 | TC_1.1 | TC_1 |
 | start-page-002 | TC_1.2 | TC_1 |
 | start-page-003 | NEW-01 | — |

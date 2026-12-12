@@ -149,6 +149,8 @@ export class SecurityPage {
   get addThisDevice() { return this.page.locator('#security-webauthn-platform-button'); }
   get keyNameInput() { return this.page.locator('#describe-webauthn-token-modal'); }
   get keyNameSubmit() { return this.page.locator('#describe-webauthn-token-modal-form button'); }
+  /** The ✕ ("Stäng") of the name dialog. */
+  get keyNameClose() { return this.page.locator('.describe-webauthn-token-modal .modal-header button.close'); }
   get verifyModalNotNow() { return this.page.locator('#verify-webauthn-token-modal-close-link'); }
   get removeKey() { return this.page.locator('#remove-webauthn'); }
   get alwaysUseKeyToggle() { return this.page.locator('#security-key-mfa'); }
@@ -196,6 +198,8 @@ export class ResetPasswordPage {
   get continueWithoutSecurity() { return this.page.locator('#continue-without-security'); }
   get finished() { return this.page.locator('#reset-password-finished'); }
   get useSecurityKey() { return this.page.locator('#mfa-security-key'); }
+  /** "Tillbaka" on the confirm page that the login page leads to when an address is already typed in. */
+  get goBack() { return this.page.locator('#go-back-button'); }
 
   constructor(private readonly page: Page) {}
 

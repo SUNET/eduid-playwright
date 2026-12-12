@@ -172,6 +172,42 @@ test.describe('Registration — full flows', () => {
     await expect(app.dashboard.welcomeHeading.locator('b, img')).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
   });
+
+  test('registration-020 a reload at the e-mail code step stays on that step, and the code still works', async ({ page, app }) => {
+    // Before the terms are accepted nothing is stored on the server, so a reload there starts over (by design);
+    // from the code step on, the registration is resumed from the server's state.
+    const email = uniqueEmail();
+    await app.register.open();
+    await app.register.submitNameAndEmail(randomPerson(), email);
+    await app.register.solveCaptcha();
+    await app.register.acceptTerms.click();
+    await expect(page.locator('[id="v[0]"]')).toBeVisible();
+    const code = await codes.signup(page.context(), email);
+
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.register.verifyEmailHeading);
+    await expect(page.getByRole('main')).toContainText(email);
+    expect(await codes.signup(page.context(), email), 'the reload sends no new code').toBe(code);
+
+    await enterSixDigitCode(page, code);
+    const password = await app.register.password.useSuggested();
+    await expect(app.register.finished).toBeVisible();
+    await app.register.finished.click();
+    await app.login.loginToDashboard(email, password);
+  });
+
+  test('registration-021 a reload on the completed page starts a new registration; the new account works', async ({ page, app }) => {
+    const { email } = await app.register.startEmailRegistration();
+    const password = await app.register.password.useSuggested();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.register.completedHeading);
+
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.register.heading);
+    await expect(app.register.withFreja).toBeVisible();
+
+    await app.start.openLogin();
+    await app.login.loginToDashboard(email, password);
+  });
 });
 
 test.describe('Registration — without the magic cookie', () => {

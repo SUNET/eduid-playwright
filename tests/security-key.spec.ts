@@ -113,6 +113,23 @@ test.describe('Security keys and MFA', () => {
     }
     await expect(app.security.keysSection).toContainText(texts.sv.security.noKeys, { timeout: 20_000 });
   });
+
+  test('security-key-017 closing the name dialog adds no key; a key can be added afterwards', async ({ app, page, loggedInAccount, browserName }) => {
+    test.skip(browserName !== 'chromium', 'virtual authenticator (CDP) only');
+    void loggedInAccount;
+    const authenticator = await VirtualAuthenticator.attach(page);
+    await app.header.goTo('security');
+    await app.security.addSecurityKey.click();
+    await expect(app.security.keyNameInput).toBeVisible();
+    await app.security.keyNameClose.click();
+
+    await expect(app.security.keyNameInput).toBeHidden();
+    await expect(app.security.keysSection).toContainText(texts.sv.security.noKeys);
+    expect(await authenticator.credentials(), 'no credential was created').toHaveLength(0);
+
+    await app.security.addKey('after-close');
+    expect(await authenticator.credentials()).toHaveLength(1);
+  });
 });
 
 test.describe('Several security keys', () => {

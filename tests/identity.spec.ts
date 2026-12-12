@@ -5,6 +5,7 @@ import { LANGS, texts } from '../src/i18n';
 import { addNinCookie, codes } from '../src/helpers/codes';
 import { randomPerson } from '../src/helpers/testdata';
 import { errorNotification, fillStable, setLanguage } from '../src/helpers/ui';
+import { VirtualAuthenticator } from '../src/helpers/webauthn';
 
 const APP_HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
 
@@ -154,6 +155,32 @@ test.describe('Names of a verified identity', () => {
     await expect(app.identity.shownGivenName).toHaveText(official.given_name);
     await expect(app.identity.shownSurname).toHaveText(official.surname);
   });
+
+  test('identity-009 removing every given name from the display name resets it to all given names [known defect DEF-22]', async ({ page, app, loggedInAccount }) => {
+    test.fail(true, 'DEF-22: with no given name chosen, Save sends the previously chosen name again');
+    test.setTimeout(3 * 60_000);
+    const surname = loggedInAccount.surName;
+    await verifyIdentityWithFreja(page, { ...loggedInAccount, givenName: 'Anna Maria' });
+    await app.header.goTo('identity');
+
+    // First choose "Maria" only, as in identity-005.
+    await app.identity.changeNames.click();
+    await app.identity.removeGivenName('Anna').click();
+    await app.identity.saveNames.click();
+    await expect(app.identity.shownDisplayName).toHaveText(`Maria ${surname}`);
+
+    // Then remove the last chosen name too: the display name falls back to the full given names.
+    // The reopened editor initialises again right after mounting, which can bring the chip back, so remove it
+    // until it stays gone.
+    await app.identity.changeNames.click();
+    await expect(async () => {
+      if (await app.identity.removeGivenName('Maria').isVisible()) await app.identity.removeGivenName('Maria').click();
+      await expect(app.identity.removeGivenName('Maria')).toHaveCount(0, { timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
+    await app.identity.saveNames.click();
+    await expect(app.identity.shownDisplayName).toHaveText(`Anna Maria ${surname}`);
+    expect((await userNames(page.request)).given_name).toBe('Anna Maria');
+  });
 });
 
 test.describe('Re-proofing a verified identity', () => {
@@ -190,5 +217,30 @@ test.describe('Re-proofing a verified identity', () => {
     expect(after.nin?.number).toBe(before.nin?.number);
     expect(after.given_name).toBe(before.given_name);
     expect(after.surname).toBe(before.surname);
+  });
+});
+
+test.describe('Removing a verified identity', () => {
+  test('identity-008 with a security key, removing the verified identity needs a step-up with the key', async ({ page, app, verifiedAccount, browserName }) => {
+    test.skip(browserName !== 'chromium', 'virtual authenticator (CDP) only');
+    test.setTimeout(3 * 60_000);
+    await VirtualAuthenticator.attach(page);
+    await app.start.openLogin();
+    await app.login.loginToDashboard(verifiedAccount.email, verifiedAccount.password);
+    await app.header.goTo('security');
+    await app.security.addKey('identity-008');
+
+    await app.header.goTo('identity');
+    await app.identity.removeVerifiedNin.click();
+    // A security check instead of the plain "remove?" dialog, then re-authentication with the key.
+    await expect(app.identity.removeIdentityConfirm).toBeHidden();
+    await app.security.securityConfirmAccept.click();
+    await app.login.mfaSecurityKey.click();
+
+    // Back on the identity page, and the identity is gone.
+    await expect(page).toHaveURL(/\/identity/, { timeout: 30_000 });
+    await expect(app.identity.verifyOptions).toBeVisible();
+    await expect(app.identity.removeVerifiedNin).toHaveCount(0);
+    expect((await userNames(page.request)).nin?.verified ?? false).toBe(false);
   });
 });

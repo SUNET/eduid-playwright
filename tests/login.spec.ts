@@ -94,6 +94,20 @@ test.describe('Login page', () => {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/start/);
   });
+
+  test('login-015 Enter in the empty login form marks both fields as required and does not log in', async ({ page, app }) => {
+    await app.start.openLogin();
+    await expect(app.login.submit).toBeDisabled();
+    // The button is disabled, but Enter in a field still submits the form.
+    await app.login.username.press('Enter');
+    await expect(page.getByText(texts.sv.register.emptyField)).toHaveCount(2);
+    await expect(app.login.submit).toBeDisabled();
+    await expect(page).toHaveURL(/\/login\//);
+
+    // Typing a value removes the message for that field.
+    await app.login.username.fill('someone@example.com');
+    await expect(page.getByText(texts.sv.register.emptyField)).toHaveCount(1);
+  });
 });
 
 test.describe('Remember me', () => {

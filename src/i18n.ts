@@ -199,6 +199,9 @@ export const texts = {
       enterCodeHeading: 'Återställ lösenord: Ange e-postkod',
       enterCodeLead: 'Ange e-postadressen som koden skickats till samt koden från mejlet.',
       enterCodeMissingEmail: 'Ange e-postadressen som koden skickats till.',
+      /** Reached from the login page with the address already typed in. */
+      confirmEmailHeading: 'Återställ lösenord: Starta processen för återställning av konto',
+      captchaHeading: 'Återställ lösenord: Bekräfta att du är människa',
     },
     notFound: { heading: 'Sidan kan inte hittas', link: 'Gå till eduID' },
     browserSupport: {
@@ -260,6 +263,8 @@ export const texts = {
     },
     errors: {
       captchaFailed: 'Det uppstod ett problem med verifieringen av att du är människa. Var god försök igen.',
+      /** A request that never reached the server (dropped connection). */
+      connectionFailed: 'Det gick inte att ansluta till servern. Försök igen senare.',
       resetCodeFailed: 'Det gick inte att fortsätta återställningen av lösenordet. Var god försök igen.',
       emailCodeInvalid: 'Ogiltig kod eller en kod som har gått ut. Var god prova igen eller begär en ny kod',
       otherDeviceWrongCode: 'Felaktig kod, försök igen',
@@ -451,6 +456,8 @@ export const texts = {
       enterCodeHeading: 'Reset Password: Enter email code',
       enterCodeLead: 'Enter the email address that the code was sent to, and the code from the email.',
       enterCodeMissingEmail: 'Enter the email address that the code was sent to.',
+      confirmEmailHeading: 'Reset password: Start account recovery process',
+      captchaHeading: 'Reset Password: Confirm that you are human',
       sendEmail: 'Send email',
       resetNeutralMessage: 'If the address is registered, a message with instructions to reset the password will be sent.',
     },
@@ -508,6 +515,10 @@ export const texts = {
       description: 'Description',
       cancelled: 'Request cancelled. You should close this browser window.',
       expired: 'The code has expired, please close this browser window.',
+    },
+    errors: {
+      captchaFailed: 'There was a problem verifying that you are human. Please try again.',
+      connectionFailed: 'Failed to contact the server. Please try again later.',
     },
   },
 } as const;

@@ -139,6 +139,69 @@ test.describe('Reset password', () => {
     await expect(other.app.password.suggestedRadio).toBeVisible();
     await other.context.close();
   });
+
+  test('reset-password-013 a wrong CAPTCHA answer is rejected with a new image; the right answer leads to the code step', async ({ page, app, account }) => {
+    await app.start.openLogin();
+    await app.login.forgotPassword.click();
+    await fillStable(app.resetPassword.emailInput, account.email);
+    await app.resetPassword.sendEmail.click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.resetPassword.captchaHeading);
+    await expect(app.register.captchaImage).toHaveAttribute('src', /.+/);
+    const first = await app.register.captchaImage.getAttribute('src');
+
+    await app.register.solveCaptcha('000000');
+    await expect(page.getByText(texts.sv.errors.captchaFailed)).toBeVisible();
+    // Still on the CAPTCHA step, with a new challenge rather than the one that was just guessed.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.resetPassword.captchaHeading);
+    await expect(app.register.captchaImage).not.toHaveAttribute('src', first!);
+
+    await app.register.solveCaptcha();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.resetPassword.verifyEmailHeading);
+    await expect(page.locator('[id="v[0]"]')).toBeVisible();
+  });
+
+  test('reset-password-014 cancel at the CAPTCHA returns to login', async ({ page, app, account }) => {
+    await app.start.openLogin();
+    await app.login.forgotPassword.click();
+    await fillStable(app.resetPassword.emailInput, account.email);
+    await app.resetPassword.sendEmail.click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.resetPassword.captchaHeading);
+    await app.register.captchaCancel.click();
+    await expect(app.login.submit).toBeVisible();
+  });
+});
+
+/** The login page passes an address that is already typed in on to reset password, which then only asks to confirm it. */
+test.describe('Reset password from the login page with the address typed in', () => {
+  for (const lang of LANGS) {
+    test(`reset-password-015 the reset asks to confirm the typed address, and "Skicka e-post" continues to the CAPTCHA (${lang})`, async ({ page, app, account }) => {
+      const t = texts[lang].resetPassword;
+      await app.start.openLogin();
+      await setLanguage(page, lang);
+      await fillStable(app.login.username, account.email);
+      await app.login.forgotPassword.click();
+
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(t.confirmEmailHeading);
+      await expect(page.getByRole('main')).toContainText(account.email);
+      await expect(app.resetPassword.emailInput).toHaveCount(0); // nothing to type in
+      await page.getByRole('main').getByRole('button', { name: new RegExp(t.sendEmail, 'i') }).click();
+
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(t.captchaHeading);
+      await app.register.solveCaptcha();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(t.verifyEmailHeading);
+      await expect(page.getByRole('main')).toContainText(account.email);
+    });
+  }
+
+  test('reset-password-016 "Tillbaka" on the confirm page returns to login, where the password still works', async ({ page, app, account }) => {
+    await app.start.openLogin();
+    await fillStable(app.login.username, account.email);
+    await app.login.forgotPassword.click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.resetPassword.confirmEmailHeading);
+    await app.resetPassword.goBack.click();
+    await expect(app.login.submit).toBeVisible();
+    await app.login.loginToDashboard(account.email, account.password);
+  });
 });
 
 /** "Använd din kod" on the reset start page: the e-mailed code entered in a browser that did not start the reset. */
