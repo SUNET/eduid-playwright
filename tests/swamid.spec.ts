@@ -1,0 +1,250 @@
+import { Page } from '@playwright/test';
+import { test, expect, App } from '../src/fixtures';
+import { config } from '../src/config';
+import { texts } from '../src/i18n';
+import { Account } from '../src/helpers/testdata';
+import { VirtualAuthenticator } from '../src/helpers/webauthn';
+import { Attributes, ReleaseCheckPage } from '../src/pages/ReleaseCheckPage';
+
+/*
+ * Logging in to a university service with eduID, the way eduID is used in practice: the service is a SAML service
+ * provider in the SWAMID federation, the user picks the organisation in SWAMID's discovery service (SeamlessAccess),
+ * eduID authenticates, and the service reads the SAML answer. SWAMID's release check (release-check.qa.swamid.se,
+ * QA federation) plays the service; it lists what it received, so the tests can check the answer itself:
+ * who the user is, the assurance level, whether MFA was done, and what personal data each kind of service gets.
+ * "eduID staging" in the organisation list is dev.eduid.se.
+ *
+ * SeamlessAccess crashes in Playwright's default headless Chromium ("requestStorageAccess not allowed": the shell
+ * build has no Storage Access API), so these tests run Chromium as the full browser (channel 'chromium').
+ */
+test.use({ channel: [async ({ browserName }, use) => use(browserName === 'chromium' ? 'chromium' : undefined), { scope: 'worker' }] });
+
+const AL1 = 'http://www.swamid.se/policy/assurance/al1';
+const AL2 = 'http://www.swamid.se/policy/assurance/al2';
+const IAP_LOW = 'https://refeds.org/assurance/IAP/low';
+const IAP_MEDIUM = 'https://refeds.org/assurance/IAP/medium';
+const PASSWORD_CONTEXT = 'urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport';
+const REFEDS_MFA = 'https://refeds.org/profile/mfa';
+/** Attributes that identify the person (name, address, ID numbers): never for anonymous or pseudonymous services. */
+const PERSONAL = ['eduPersonPrincipalName', 'subject-id', 'mail', 'mailLocalAddress', 'displayName', 'cn', 'givenName', 'sn',
+  'norEduPersonLegalName', 'norEduPersonNIN', 'personalIdentityNumber', 'schacDateOfBirth', 'eduPersonTargetedID'];
+/** The Swedish personal identity number, under either of its attribute names. */
+const NIN = ['norEduPersonNIN', 'personalIdentityNumber'];
+
+type Step = 'password' | 'security key' | 'identity required' | 'MFA';
+
+/**
+ * Takes the browser from the discovery service through eduID back to the service, answering what eduID asks.
+ * Returns the eduID steps in the order they were shown, so a test can check what was (not) asked.
+ * `stopAt` ends the walk when that step is shown, without answering it.
+ */
+async function loginThroughEduid(page: Page, account: Account, options: { stopAt?: Step } = {}): Promise<Step[]> {
+  const app = new App(page);
+  const service = new ReleaseCheckPage(page);
+  const mfaHeading = page.getByRole('heading', { level: 1, name: texts.sv.login.mfaHeading });
+  const identityRequired = page.getByRole('heading', { level: 1, name: texts.sv.login.identityRequiredHeading });
+  const steps: Step[] = [];
+
+  const current = async (): Promise<Step | 'service' | 'waiting'> => {
+    if (service.isOnService()) return 'service';
+    if (await identityRequired.isVisible()) return 'identity required';
+    if (await app.login.password.isVisible()) return 'password';
+    if (await app.login.mfaSecurityKey.isVisible()) return (await mfaHeading.isVisible()) ? 'MFA' : 'security key';
+    return 'waiting';
+  };
+
+  for (let i = 0; i < 6; i++) {
+    let step = 'waiting' as Step | 'service' | 'waiting';
+    // Logins and the hops through dashboard/idp can take more than 10 s on dev under load (OBS-11).
+    await expect.poll(async () => (step = await current()), { timeout: 45_000, message: 'eduID shows a step or hands back to the service' }).not.toBe('waiting');
+    if (step === 'service' || step === 'waiting') return steps;
+    steps.push(step);
+    if (step === options.stopAt) return steps;
+    switch (step) {
+      case 'identity required':
+        await page.getByRole('button', { name: new RegExp(texts.sv.login.continueAnyway, 'i') }).click();
+        await expect(identityRequired).toBeHidden({ timeout: 30_000 });
+        break;
+      case 'password':
+        await app.login.login(account.email, account.password);
+        await expect(app.login.password).toBeHidden({ timeout: 30_000 });
+        break;
+      case 'security key':
+      case 'MFA':
+        await app.login.mfaSecurityKey.click();
+        await expect(app.login.mfaSecurityKey).toBeHidden({ timeout: 30_000 });
+        break;
+    }
+  }
+  throw new Error(`Not back at the service after the eduID steps ${steps.join(' → ')}`);
+}
+
+/** Logs in on eduID's own dashboard first, so the service login can use the existing eduID session (SSO). */
+async function loginToEduid(app: App, account: Account): Promise<void> {
+  await app.start.openLogin();
+  account.eppn = await app.login.loginToDashboard(account.email, account.password);
+}
+
+const values = (attributes: Attributes, name: string) => attributes[name] ?? [];
+/** The EPPN as a SAML attribute: scoped with eduID's domain. */
+const scopedEppn = (account: Account) => `${account.eppn}@${config.host}`;
+
+test.describe('Logging in to a university service through SWAMID', () => {
+  test('swamid-001 a user without a verified identity chooses eduID in the SWAMID organisation list, logs in with a password and reaches the service as themselves @mobile', async ({ page, account }) => {
+    const service = new ReleaseCheckPage(page);
+    await service.startAttributeLogin();
+    await service.chooseOrganisation();
+    await expect(page).toHaveTitle(texts.sv.titles.login, { timeout: 30_000 });
+    // release-check asks for a verified identity: eduID says so and lets the user continue anyway.
+    expect(await loginThroughEduid(page, account)).toEqual(['password', 'identity required']);
+
+    const released = await service.releasedAttributes();
+    expect(values(released, 'eduPersonPrincipalName')).toEqual([scopedEppn(account)]);
+    expect.soft(values(released, 'mail')).toEqual([account.email]);
+    expect.soft(values(released, 'eduPersonAssurance'), 'a confirmed e-mail address only: AL1, low').toEqual(expect.arrayContaining([AL1, IAP_LOW]));
+    expect.soft(values(released, 'eduPersonAssurance'), 'not AL2 without a verified identity').not.toEqual(expect.arrayContaining([AL2]));
+    expect.soft(values(released, 'eduPersonAssurance')).not.toEqual(expect.arrayContaining([IAP_MEDIUM]));
+    for (const name of NIN) expect.soft(released[name], `${name} without a verified identity`).toBeUndefined();
+
+    const session = await service.sessionAttributes();
+    expect.soft(values(session, 'Identity-Provider')).toEqual([config.idpEntityId]);
+    expect.soft(values(session, 'AuthnContext-Class')).toEqual([PASSWORD_CONTEXT]);
+  });
+
+  test('swamid-002 a user with a verified identity reaches the service directly, with AL2 and the verified personal identity number', async ({ page, verifiedAccount }) => {
+    const service = new ReleaseCheckPage(page);
+    await service.startAttributeLogin();
+    await service.chooseOrganisation();
+    expect(await loginThroughEduid(page, verifiedAccount)).toEqual(['password']);
+
+    const released = await service.releasedAttributes();
+    expect.soft(values(released, 'eduPersonPrincipalName')).toEqual([scopedEppn(verifiedAccount)]);
+    expect.soft(values(released, 'eduPersonAssurance')).toEqual(expect.arrayContaining([AL1, AL2, IAP_LOW, IAP_MEDIUM]));
+    expect.soft(values(released, 'personalIdentityNumber')).toEqual([verifiedAccount.identityNumber]);
+    expect.soft(values(released, 'norEduPersonNIN')).toEqual([verifiedAccount.identityNumber]);
+  });
+
+  test('swamid-003 a user already logged in to eduID reaches the service without typing the password again (single sign-on) @mobile', async ({ page, app, verifiedAccount }) => {
+    await loginToEduid(app, verifiedAccount);
+    const service = new ReleaseCheckPage(page);
+    await service.startAttributeLogin();
+    await service.chooseOrganisation();
+    expect(await loginThroughEduid(page, verifiedAccount), 'no eduID step: the existing session is used').toEqual([]);
+    expect(values(await service.releasedAttributes(), 'mail')).toEqual([verifiedAccount.email]);
+  });
+
+  test('swamid-004 a service that asks for MFA (REFEDS MFA) does not get a password-only login @security', async ({ page, app, verifiedAccount }) => {
+    await loginToEduid(app, verifiedAccount);
+    const service = new ReleaseCheckPage(page);
+    await service.startAuthnContextLogin('refeds-mfa');
+    await service.chooseOrganisation();
+    // The password session is not enough: eduID asks for a second factor before it answers the service.
+    expect(await loginThroughEduid(page, verifiedAccount, { stopAt: 'MFA' })).toEqual(['MFA']);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.login.mfaHeading);
+    expect(service.isOnService()).toBe(false);
+    await expect(page.getByRole('button', { name: new RegExp(texts.sv.login.continueAnyway, 'i') }), 'MFA cannot be skipped').toHaveCount(0);
+  });
+
+  test('swamid-006 ForceAuthn makes eduID ask for the password again, although the user has a session @security', async ({ page, verifiedAccount }) => {
+    const service = new ReleaseCheckPage(page);
+    await service.startAuthnContextLogin('password');
+    await service.chooseOrganisation();
+    expect(await loginThroughEduid(page, verifiedAccount)).toEqual(['password']);
+    expect.soft(values(await service.authnTestResult(), 'AuthnContextClassRef status')).toEqual(['OK']);
+    const first = await service.received(1);
+
+    await service.startForceAuthnLogin();
+    expect(await loginThroughEduid(page, verifiedAccount), 'ForceAuthn: the session alone is not enough').toEqual(['password']);
+    const second = await service.received(2);
+    expect.soft(Date.parse(second['Authentication-Instant'])).toBeGreaterThan(Date.parse(first['Authentication-Instant']));
+    expect.soft(values(await service.authnTestResult(), 'ForceAuthn status')).toEqual(['OK']);
+  });
+});
+
+test.describe('Logging in to a university service with a security key (Chromium)', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'virtual authenticator needs Chromium');
+
+  test('swamid-005 with a security key the service gets REFEDS MFA, and ForceAuthn asks for the key again @security', async ({ page, app, loggedInAccount }) => {
+    await VirtualAuthenticator.attach(page);
+    await app.header.goTo('security');
+    await app.security.addKey('swamid');
+    await app.header.logout();
+
+    const service = new ReleaseCheckPage(page);
+    await service.startAuthnContextLogin('refeds-mfa');
+    await service.chooseOrganisation();
+    const steps = await loginThroughEduid(page, loggedInAccount);
+    expect(steps).toContain('security key');
+    expect.soft(values(await service.authnTestResult(), 'AuthnContextClassRef status')).toEqual(['OK']);
+    const first = await service.received(1);
+    expect(first['AuthnContext-Class']).toBe(REFEDS_MFA);
+
+    await service.startForceAuthnLogin();
+    const again = await loginThroughEduid(page, loggedInAccount);
+    expect(again.filter((s) => s === 'MFA' || s === 'security key'), 'the key is asked for again').not.toHaveLength(0);
+    const second = await service.received(2);
+    expect.soft(second['AuthnContext-Class']).toBe(REFEDS_MFA);
+    expect.soft(Date.parse(second['Authentication-Instant'])).toBeGreaterThan(Date.parse(first['Authentication-Instant']));
+    expect.soft(values(await service.authnTestResult(), 'ForceAuthn status')).toEqual(['OK']);
+  });
+
+  test('swamid-008 a security key without PIN or biometrics is not enough on its own for REFEDS MFA: the password is asked as well @security', async ({ page, app, loggedInAccount }) => {
+    // A key that proves possession only (no user verification) is one factor. With the remembered user, eduID offers
+    // the key first; the service may only get REFEDS MFA once the password has been given as well.
+    await VirtualAuthenticator.attach(page, 'usb', false, true, false);
+    await app.header.goTo('security');
+    await app.security.addKey('no-uv');
+    await app.header.logout();
+
+    const service = new ReleaseCheckPage(page);
+    await service.startAuthnContextLogin('refeds-mfa');
+    await service.chooseOrganisation();
+    const steps = await loginThroughEduid(page, loggedInAccount);
+    expect(steps).toContain('password');
+    expect(steps.some((s) => s === 'MFA' || s === 'security key')).toBe(true);
+    expect((await service.received(1))['AuthnContext-Class']).toBe(REFEDS_MFA);
+  });
+});
+
+test.describe('What each kind of service may learn about the user (entity categories)', () => {
+  test('swamid-007 services get only the personal data their category allows; none outside SWAMID gets the personal identity number @security', async ({ page, verifiedAccount }) => {
+    test.setTimeout(240_000);
+    const service = new ReleaseCheckPage(page);
+    // One full login first; the other services then use the eduID session (SSO).
+    await service.startAttributeLogin();
+    await service.chooseOrganisation();
+    await loginThroughEduid(page, verifiedAccount);
+    const eppn = values(await service.releasedAttributes(), 'eduPersonPrincipalName')[0];
+
+    const releasedTo = async (name: Parameters<ReleaseCheckPage['startEntityCategoryLogin']>[0]) => {
+      await service.startEntityCategoryLogin(name);
+      await service.chooseOrganisation();
+      await loginThroughEduid(page, verifiedAccount);
+      return service.releasedAttributes();
+    };
+
+    // No entity category: the service gets nothing at all.
+    expect.soft(Object.keys(await releasedTo('noec')), 'noec').toEqual([]);
+
+    // Anonymous: nothing that identifies the person.
+    const anonymous = await releasedTo('anonymous');
+    for (const name of PERSONAL) expect.soft(anonymous[name], `anonymous: ${name}`).toBeUndefined();
+
+    // Pseudonymous: a per-service pseudonym, but no name, address or ID number.
+    const pseudonymous = await releasedTo('pseudonymous');
+    for (const name of PERSONAL) expect.soft(pseudonymous[name], `pseudonymous: ${name}`).toBeUndefined();
+    expect.soft(values(pseudonymous, 'pairwise-id'), 'pseudonymous: pairwise-id').toHaveLength(1);
+    expect.soft(values(pseudonymous, 'pairwise-id')[0], 'the pseudonym is not the EPPN').not.toContain(eppn.split('@')[0]);
+
+    // Personalized: who the user is, but not the personal identity number.
+    const personalized = await releasedTo('personalized');
+    expect.soft(values(personalized, 'subject-id'), 'personalized: subject-id').toEqual([eppn]);
+    expect.soft(values(personalized, 'mail'), 'personalized: mail').toEqual([verifiedAccount.email]);
+    for (const name of NIN) expect.soft(personalized[name], `personalized: ${name}`).toBeUndefined();
+
+    // Code of Conduct, service outside SWAMID: it asks for the personal identity number but must not get it.
+    const outside = await releasedTo('cocov2-3');
+    expect.soft(values(outside, 'eduPersonPrincipalName'), 'CoCo outside SWAMID: EPPN').toEqual([eppn]);
+    for (const name of NIN) expect.soft(outside[name], `CoCo outside SWAMID: ${name}`).toBeUndefined();
+  });
+});

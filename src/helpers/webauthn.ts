@@ -15,12 +15,14 @@ export class VirtualAuthenticator {
    * @param residentKey true = discoverable credential (a passkey, usable without username/password);
    *                    false = classic second-factor security key.
    * @param automaticPresence false = the key never answers, so a registration or login prompt stays open.
+   * @param userVerification false = a key without PIN or biometrics: it proves possession only (one factor).
    */
   static async attach(
     page: Page,
     transport: 'usb' | 'internal' = 'usb',
     residentKey = transport === 'internal',
     automaticPresence = true,
+    userVerification = true,
   ): Promise<VirtualAuthenticator> {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('WebAuthn.enable');
@@ -29,8 +31,8 @@ export class VirtualAuthenticator {
         protocol: 'ctap2',
         transport,
         hasResidentKey: residentKey,
-        hasUserVerification: true,
-        isUserVerified: true,
+        hasUserVerification: userVerification,
+        isUserVerified: userVerification,
         automaticPresenceSimulation: automaticPresence,
       },
     });

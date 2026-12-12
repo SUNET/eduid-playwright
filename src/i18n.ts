@@ -66,6 +66,9 @@ export const texts = {
       useSecurityKey: 'Använd min säkerhetsnyckel',
       deletedAccountHeading: 'Raderat konto',
       toResetPassword: 'Till återställ lösenord',
+      /** Shown when a service asks for a verified identity and the account has none (swamid-001); seen in Swedish only. */
+      identityRequiredHeading: 'Logga in: Säkrare inloggningsmetod krävs',
+      continueAnyway: 'Fortsätt ändå',
     },
     register: {
       heading: 'Skapa eduID: Lägg till inloggningsmetod',
