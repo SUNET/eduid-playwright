@@ -84,13 +84,22 @@ test.describe('Login with other device: without a remembered user', () => {
     test(`other-device-005 three wrong codes make the request invalid (${lang})`, async ({ page, app }) => {
       await startOtherDeviceAnonymous(app);
       await setLanguage(page, lang);
-      for (const code of ['111111', '222222', '333333']) {
-        await expect(page.locator('[id="v[0]"]')).toBeVisible();
-        // Wait for eduID's answer before the next code: typed earlier, it can land while the boxes are being cleared,
-        // and then fewer than three tries are counted.
-        const answered = page.waitForResponse((r) => r.request().method() === 'POST' && (r.request().postData() ?? '').includes(code));
-        await enterSixDigitCode(page, code);
-        await answered;
+      // eduID's answers carry the number of wrong codes so far. Wait for each code to be counted before the next one;
+      // typed earlier, it can land while the form is busy and is not sent at all (WebKit under load). Only a code that
+      // has not been counted after 8 s is typed again, as a user would; a late answer is still counted.
+      let badAttempts = 0;
+      page.on('response', async (response) => {
+        if (!response.url().endsWith('/use_other_1')) return;
+        const counted = (await response.json().catch(() => ({})))?.payload?.bad_attempts;
+        if (typeof counted === 'number') badAttempts = Math.max(badAttempts, counted);
+      });
+      for (const [i, code] of ['111111', '222222', '333333'].entries()) {
+        await expect(async () => {
+          if (badAttempts > i) return;
+          await expect(page.locator('[id="v[0]"]')).toBeVisible({ timeout: 2_000 });
+          await enterSixDigitCode(page, code);
+          await expect.poll(() => badAttempts, { timeout: 8_000 }).toBeGreaterThan(i);
+        }, `eduID counts wrong code ${i + 1}`).toPass({ timeout: 40_000 });
       }
       await expect(page.getByText(texts[lang].otherDevice.notValid)).toBeVisible();
       await app.otherDevice.cancel.click();
