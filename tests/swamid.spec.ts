@@ -70,7 +70,9 @@ async function loginThroughEduid(page: Page, account: Account, options: { stopAt
     if (step === options.stopAt) return steps;
     switch (step) {
       case 'identity required':
-        await page.getByRole('button', { name: new RegExp(texts.sv.login.continueAnyway, 'i') }).click();
+        // The click hands back to release-check, whose result page never finishes loading in Firefox; the loop
+        // below waits for the service instead of the click waiting for that load.
+        await page.getByRole('button', { name: new RegExp(texts.sv.login.continueAnyway, 'i') }).click({ noWaitAfter: true });
         await expect(identityRequired).toBeHidden({ timeout: 30_000 });
         break;
       case 'password':

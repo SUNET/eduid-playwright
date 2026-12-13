@@ -7,7 +7,7 @@
 | Executed by | Automated run, set up and reviewed with Claude Code on behalf of the eduID test owner |
 | Date | 2026-10-26 (v1.7: 2026-10-27) |
 | Environment | `https://dev.eduid.se`, front-end build `index.staging.js?15111f1a2c06cc09fd32` |
-| Tooling | `@playwright/test` 1.59.1, Chromium 147.0.7727.15 (headless shell), `@axe-core/playwright` 4.11.0, Node 23.11, macOS |
+| Tooling | `@playwright/test` 1.66.0 (since 2026-12-13; before: 1.59.1, Chromium 147), Chromium 160.0.8195.19 (headless shell), Firefox 162.0, WebKit 27.2, `@axe-core/playwright` 4.11.0, Node 23.11, macOS |
 | Config | `EDUID_PROPERTIES_FILE=../src/main/resources/staging.properties` (magic cookie only), 4 workers, 0 retries |
 
 ## 1. Summary
@@ -490,6 +490,11 @@ Thirteen tests for UI paths that the coverage run showed unexercised (accessibil
 * **Mail limits:** brute-force-008/009 confirm that eduID sends no second confirmation or reset mail while the first code is valid, also across browsers. OBS-32.
 * **Headers and cookies:** web-security-005/006/008 passed; web-security-007 fails on DEF-23. OBS-31, OBS-33.
 * **Full run 2026-12-12** (all projects except Firefox, which does not launch on the test machine): 531 passed, 15 skipped, 8 unexpected failures; 6 passed on a rerun (slow dev, SWAMID's discovery page). Two remained: swamid-008 (HTTP 500 from a double click by the test helper, fixed 2026-12-13; see DEF-09) and registration-015 (OBS-29, test now clicks again). `ReleaseCheckPage.chooseOrganisation()` now also handles an empty "recently used" list in the discovery service.
+
+### Playwright 1.66 (2026-12-13)
+
+* **Why:** the Firefox of Playwright 1.59 (build 1511) did not start on macOS 27: it hung after `sandbox_extension_issue_file_to_process failed`, also after a reinstall. Playwright 1.66 ships Firefox 162, which starts.
+* **Full run, all projects including Firefox:** 698 passed, 28 skipped, 7 failed (52.3 min); 156 Firefox tests passed. Six of the failures passed on a rerun (slow logins on dev; mobile-008/mobile-015 4 px overflow on the start page, also seen once on 1.59: the start page's carousel, transient). swamid-001 failed on Firefox only: the click on "Fortsätt ändå" waited for release-check's result page to finish loading, which it never does in Firefox; the click now uses `noWaitAfter`. `swamid.spec.ts` then passed on all projects (24 tests).
 
 ## 6. Conclusion and recommendations
 
