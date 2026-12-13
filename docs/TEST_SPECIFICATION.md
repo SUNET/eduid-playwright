@@ -52,7 +52,7 @@ The goal is to verify, end to end and automatically, that an eduID user can crea
 | Reference IdP | With the cookie, Freja+ goes to the Sweden Connect reference IdP (`ref-idp.sandbox.swedenconnect.se`), where the test types the personal ID number and names to authenticate as. The `nin` cookie must hold the same number. |
 | Code endpoints | signup `signup.<env>/services/signup/get-code/?email=`, reset `idp.<env>/services/reset-password/get-email-code?eppn=`, e-mail `dashboard.<env>/services/email/get-code?email=&eppn=`, letter `dashboard.<env>/services/letter-proofing/get-code` |
 | WebAuthn | Chrome DevTools Protocol virtual authenticator, both USB (non-discoverable security key) and internal (passkey) |
-| Tooling | Node ≥ 20, `@playwright/test` 1.59.1, `@axe-core/playwright` 4.11.0, TypeScript 5.8 |
+| Tooling | Node ≥ 20, `@playwright/test` 1.66.0, `@axe-core/playwright` 4.11.0, TypeScript 5.8 |
 
 ## 3. Approach
 
