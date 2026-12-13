@@ -38,12 +38,23 @@ export interface Person {
  * share of the list, and a worker never hands out a number twice.
  */
 const ID_SLOTS = 16;
+
+/**
+ * Test people built into the Freja+ reference IdP (ref-idp.sandbox.swedenconnect.se, its list of people). For these
+ * numbers the IdP sends its own stored names instead of the typed ones, e.g. "Sven Sturesson" for 194911172296, so a
+ * test that types names would get someone else's. Read from the IdP page on 2026-12-13; never hand them out.
+ */
+const refIdpPersons = new Set([
+  '191704109279', '192011189228', '192705178354', '193504049135', '193512208194', '193911137077', '194606109108',
+  '194804032094', '194911172296', '195509132386', '195903133279', '196212282583', '196302052383', '197309069289',
+  '197705232382', '198611062384', '199008199391', '199008252398',
+]);
 const usedIdentityNumbers = new Set<string>();
 
 function pickIdentityNumber(): string {
   const slot = Number(process.env.TEST_PARALLEL_INDEX ?? 0) % ID_SLOTS;
   const candidates = identityNumbers.filter(
-    (n, i) => i % ID_SLOTS === slot && !usedIdentityNumbers.has(n) && !eidasNumbers.has(n),
+    (n, i) => i % ID_SLOTS === slot && !usedIdentityNumbers.has(n) && !eidasNumbers.has(n) && !refIdpPersons.has(n),
   );
   const number = pick(candidates);
   usedIdentityNumbers.add(number);
