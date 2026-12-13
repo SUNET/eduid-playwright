@@ -4,6 +4,7 @@ import { config } from '../src/config';
 import { texts } from '../src/i18n';
 import { Account } from '../src/helpers/testdata';
 import { VirtualAuthenticator } from '../src/helpers/webauthn';
+import { errorNotification } from '../src/helpers/ui';
 import { Attributes, ReleaseCheckPage } from '../src/pages/ReleaseCheckPage';
 
 /*
@@ -33,6 +34,9 @@ const NIN = ['norEduPersonNIN', 'personalIdentityNumber'];
 
 type Step = 'password' | 'security key' | 'identity required' | 'MFA';
 
+/** Thrown by loginThroughEduid() when eduID shows an "HTTP 500" banner instead of the next step. */
+class ServerErrorDuringLogin extends Error {}
+
 /**
  * Takes the browser from the discovery service through eduID back to the service, answering what eduID asks.
  * Returns the eduID steps in the order they were shown, so a test can check what was (not) asked.
@@ -45,8 +49,11 @@ async function loginThroughEduid(page: Page, account: Account, options: { stopAt
   const identityRequired = page.getByRole('heading', { level: 1, name: texts.sv.login.identityRequiredHeading });
   const steps: Step[] = [];
 
-  const current = async (): Promise<Step | 'service' | 'waiting'> => {
+  const serverError = errorNotification(page).filter({ hasText: 'HTTP 500' });
+
+  const current = async (): Promise<Step | 'service' | 'server error' | 'waiting'> => {
     if (service.isOnService()) return 'service';
+    if (await serverError.isVisible()) return 'server error';
     if (await identityRequired.isVisible()) return 'identity required';
     if (await app.login.password.isVisible()) return 'password';
     if (await app.login.mfaSecurityKey.isVisible()) return (await mfaHeading.isVisible()) ? 'MFA' : 'security key';
@@ -54,9 +61,10 @@ async function loginThroughEduid(page: Page, account: Account, options: { stopAt
   };
 
   for (let i = 0; i < 6; i++) {
-    let step = 'waiting' as Step | 'service' | 'waiting';
+    let step = 'waiting' as Step | 'service' | 'server error' | 'waiting';
     // Logins and the hops through dashboard/idp can take more than 10 s on dev under load (OBS-11).
     await expect.poll(async () => (step = await current()), { timeout: 45_000, message: 'eduID shows a step or hands back to the service' }).not.toBe('waiting');
+    if (step === 'server error') throw new ServerErrorDuringLogin(`HTTP 500 from eduID after the steps ${steps.join(' → ') || '(none)'}`);
     if (step === 'service' || step === 'waiting') return steps;
     steps.push(step);
     if (step === options.stopAt) return steps;
@@ -70,10 +78,25 @@ async function loginThroughEduid(page: Page, account: Account, options: { stopAt
         await expect(app.login.password).toBeHidden({ timeout: 30_000 });
         break;
       case 'security key':
-      case 'MFA':
-        await app.login.mfaSecurityKey.click();
-        await expect(app.login.mfaSecurityKey).toBeHidden({ timeout: 30_000 });
+      case 'MFA': {
+        // The key button shows again for a moment after the click. Clicking it then sends a second mfa_auth, which
+        // collides with idp/next (HTTP 500, DEF-09). Wait until eduID has accepted the key instead.
+        const accepted = page.waitForResponse(
+          async (response) => response.url().endsWith('/services/idp/mfa_auth') && (await response.json().catch(() => ({})))?.payload?.finished === true,
+          { timeout: 30_000 },
+        );
+        accepted.catch(() => {}); // not awaited when the button only flashed (below)
+        try {
+          await app.login.mfaSecurityKey.click({ timeout: 5_000 });
+        } catch (error) {
+          // The flash came after the key had been accepted, and eduID has moved on: not a step of its own.
+          if (await app.login.mfaSecurityKey.isVisible()) throw error;
+          steps.pop();
+          break;
+        }
+        await accepted;
         break;
+      }
     }
   }
   throw new Error(`Not back at the service after the eduID steps ${steps.join(' → ')}`);
