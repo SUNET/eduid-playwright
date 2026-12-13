@@ -495,6 +495,7 @@ Thirteen tests for UI paths that the coverage run showed unexercised (accessibil
 
 * **Why:** the Firefox of Playwright 1.59 (build 1511) did not start on macOS 27: it hung after `sandbox_extension_issue_file_to_process failed`, also after a reinstall. Playwright 1.66 ships Firefox 162, which starts.
 * **Full run, all projects including Firefox:** 698 passed, 28 skipped, 7 failed (52.3 min); 156 Firefox tests passed. Six of the failures passed on a rerun (slow logins on dev; mobile-008/mobile-015 4 px overflow on the start page, also seen once on 1.59: the start page's carousel, transient). swamid-001 failed on Firefox only: the click on "Fortsätt ändå" waited for release-check's result page to finish loading, which it never does in Firefox; the click now uses `noWaitAfter`. `swamid.spec.ts` then passed on all projects (24 tests).
+* **Second full run on 1.66:** 700 passed, 28 skipped, 5 failed (51.8 min). Two test races fixed: other-device-005 (en) typed the next wrong code before eduID had answered the previous one, so fewer than three tries were counted (failed in two full runs in a row); it now waits for each answer. mobile-008/015: the horizontal-overflow check is polled for 5 s, because the start page's carousel is a few px too wide for a moment (3 failures). The other three passed on a rerun: other-device-006 and registration-010 on WebKit (slow dev), and accessibility-028 once reported `aria-prohibited-attr` on `.eduid-logo` (start page at phone width), not reproduced in 3 runs.
 
 ## 6. Conclusion and recommendations
 

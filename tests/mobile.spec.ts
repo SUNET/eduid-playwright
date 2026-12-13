@@ -18,8 +18,10 @@ async function expectNoHorizontalScroll(page: Page, what: string): Promise<void>
   // Compare with the device width, not window.innerWidth: mobile Chromium widens its layout viewport to fit
   // content that is too wide, so innerWidth grows with the overflow and the check would always pass on the Pixel.
   const width = page.viewportSize()!.width;
-  const overflow = await page.evaluate((w) => document.documentElement.scrollWidth - w, width);
-  expect(overflow, `horizontal overflow on ${what} (px)`).toBeLessThanOrEqual(1);
+  // Polled: the start page's carousel can be a few px too wide for a moment while it moves; lasting overflow still fails.
+  await expect
+    .poll(() => page.evaluate((w) => document.documentElement.scrollWidth - w, width), { message: `horizontal overflow on ${what} (px)`, timeout: 5_000 })
+    .toBeLessThanOrEqual(1);
 }
 
 /** iOS Safari zooms into any input whose font is smaller than 16px, and does not zoom back. */

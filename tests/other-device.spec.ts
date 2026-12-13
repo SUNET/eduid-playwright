@@ -86,7 +86,11 @@ test.describe('Login with other device: without a remembered user', () => {
       await setLanguage(page, lang);
       for (const code of ['111111', '222222', '333333']) {
         await expect(page.locator('[id="v[0]"]')).toBeVisible();
+        // Wait for eduID's answer before the next code: typed earlier, it can land while the boxes are being cleared,
+        // and then fewer than three tries are counted.
+        const answered = page.waitForResponse((r) => r.request().method() === 'POST' && (r.request().postData() ?? '').includes(code));
         await enterSixDigitCode(page, code);
+        await answered;
       }
       await expect(page.getByText(texts[lang].otherDevice.notValid)).toBeVisible();
       await app.otherDevice.cancel.click();
