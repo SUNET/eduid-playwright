@@ -220,8 +220,13 @@ test.describe('Reset password: code entered in another browser', () => {
       // A full code and Enter without an address: the page says what is missing and sends nothing.
       let sent = false;
       page.on('request', (r) => { if (r.url().includes('/reset-password/verify-email')) sent = true; });
-      for (let i = 0; i < 6; i++) await page.locator(`[id="v[${i}]"]`).fill(String(i + 1));
-      await page.locator('[id="v[5]"]').press('Enter');
+      // The code boxes can be cleared while the page initialises (like fillStable()): type until all six hold their digit.
+      const boxes = [0, 1, 2, 3, 4, 5].map((i) => page.locator(`[id="v[${i}]"]`));
+      await expect(async () => {
+        for (const [i, box] of boxes.entries()) await box.fill(String(i + 1));
+        for (const [i, box] of boxes.entries()) await expect(box).toHaveValue(String(i + 1), { timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
+      await boxes[5].press('Enter');
       await expect(app.resetPassword.codeEmailMissing).toHaveText(t.enterCodeMissingEmail);
       expect(sent).toBe(false);
     });
