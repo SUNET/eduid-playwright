@@ -28,7 +28,7 @@ The goal is to verify, end to end and automatically, that an eduID user can crea
 * Swedish and English UI
 * WCAG 2.1 AA (automated part)
 * Basic web security: access control, session handling, cookies, headers, output encoding, test back-doors
-* Logging in to a university service through SWAMID (SAML): assurance, MFA, ForceAuthn and attribute release (§5.18)
+* Logging in to a university service through SWAMID (SAML): assurance, MFA (security key, passkey, Freja+, eIDAS), ForceAuthn, attribute release, and creating an account or resetting the password on the way (§5.18)
 * Mobile layout
 
 **Out of scope for this version** (see §7 Backlog)
@@ -453,7 +453,7 @@ Not covered: a completed link and unlinking it in the UI (dev cannot complete on
 
 This is how eduID is used in practice: a user opens a university service, chooses an organisation in SWAMID's discovery service (SeamlessAccess, `ds.qa.swamid.se`), logs in at eduID, and eduID sends a SAML answer back to the service. SWAMID's release check (`release-check.qa.swamid.se`, QA federation) plays the service. It shows what it received, so the tests check the answer itself: who the user is, the assurance level, whether MFA was used, and which personal data each kind of service gets. In the organisation list, "eduID staging" is dev.eduid.se (`https://idp.dev.eduid.se/idp.xml`). `src/pages/ReleaseCheckPage.ts` reads the result tables. A helper answers whatever eduID asks (password, security key, "identity required") and records the steps, so a test can also check what was *not* asked.
 
-SeamlessAccess does not work in Playwright's default headless Chromium build ("requestStorageAccess not allowed"), so the file runs Chromium as the full browser (`channel: 'chromium'`). In the Firefox/WebKit and phone selections: swamid-001 and swamid-003 are `@mobile`. swamid-005 and swamid-008 need the virtual authenticator (Chromium).
+SeamlessAccess does not work in Playwright's default headless Chromium build ("requestStorageAccess not allowed"), so the file runs Chromium as the full browser (`channel: 'chromium'`). In the Firefox/WebKit and phone selections: swamid-001, swamid-003, swamid-009 and swamid-010 are `@mobile`. swamid-005, swamid-008 and swamid-013 need the virtual authenticator (Chromium).
 
 | ID | Title | P | Steps | Expected |
 |---|---|---|---|---|
@@ -465,8 +465,13 @@ SeamlessAccess does not work in Playwright's default headless Chromium build ("r
 | swamid-006 `@security` | ForceAuthn with a password | 1 | Service asks for PasswordProtectedTransport; then ForceAuthn | The password is asked for again although the session exists; newer Authentication-Instant; "ForceAuthn status" OK |
 | swamid-007 `@security` | Personal data per kind of service (entity categories) | 1 | Verified account; log in once, then the release-check services `noec`, `anonymous`, `pseudonymous`, `personalized` and `cocov2-3` (single sign-on) | noec: no attributes. Anonymous and pseudonymous: no name, address, EPPN or ID number; pseudonymous gets one `pairwise-id` that is not the EPPN. Personalized: `subject-id` = EPPN and `mail`, no ID number. CoCo service outside SWAMID: asks for the personal identity number but does not get it |
 | swamid-008 `@security` | Key without PIN/biometrics is not MFA | 1 | Register a key without user verification; service asks for REFEDS MFA (remembered user) | eduID asks for the key **and** the password before the service gets REFEDS MFA (a key with user verification alone is enough, swamid-005) |
+| swamid-009 `@mobile` | Create an account from the service | 1 | release-check → organisation list → eduID login page → "Skapa eduID" (header) → name and e-mail, CAPTCHA, terms, e-mail code, suggested password | The completed page offers "Fortsätt till SWAMID Entity Category Release Check". It leads, without a password, to "Säkrare inloggningsmetod krävs" → "Fortsätt ändå"; the service gets the new address in `mail`, one EPPN, no AL2 |
+| swamid-010 `@mobile` | Reset the password from the service | 1 | `account`; release-check → organisation list → "Glömt ditt lösenord?" → address, CAPTCHA, code, suggested password → "Gå till eduID för att logga in" | The login page still names the service; after the new password and "Fortsätt ändå" the service gets the account's `mail`. **Known defect DEF-24:** the login page no longer names the service and the login ends on the eduID dashboard (`test.fail`) |
+| swamid-011 `@security` | REFEDS MFA with Freja+ | 1 | `verifiedAccount` (no key); service asks for REFEDS MFA; password → "Logga in: med MFA" → "Visa andra alternativ" → Freja+ → reference IdP | The MFA step offers Freja+ (also BankID and SverigeID). After the reference IdP the service gets AuthnContext `https://refeds.org/profile/mfa`; "AuthnContextClassRef status" and "AL2 status" OK |
+| swamid-012 `@security` | REFEDS MFA with eIDAS | 1 | `loggedInAccount` verified with eIDAS (`eidasPerson()`), logged out; service asks for REFEDS MFA; password → MFA step → eIDAS (XA, Substantial) | The service gets AuthnContext `https://refeds.org/profile/mfa`; "AuthnContextClassRef status" OK |
+| swamid-013 `@security` | REFEDS MFA with a passkey alone | 1 | Account with a passkey (this device); another browser with the same passkey and no remembered user; service asks for REFEDS MFA; "logga in med passkey" | No username or password is asked; the only step is "Säkrare inloggningsmetod krävs" (unverified account); the service gets AuthnContext `https://refeds.org/profile/mfa` |
 
-Not covered: the ESI and CoCo-from-SWAMID services (eduID releases no `schacHomeOrganization`/`eduPersonScopedAffiliation` and no ESI for these accounts; release-check reports that as "missing"), REFEDS SFA, and services in production SWAMID.
+Not covered: BankID, SverigeID and Freja eID as the second factor (no test IdP), login with another device from the service, the ESI and CoCo-from-SWAMID services (eduID releases no `schacHomeOrganization`/`eduPersonScopedAffiliation` and no ESI for these accounts; release-check reports that as "missing"), REFEDS SFA, and services in production SWAMID.
 
 ## 6. Traceability: Java suite → Playwright
 
