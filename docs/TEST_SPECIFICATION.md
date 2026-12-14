@@ -336,6 +336,8 @@ Every scan: axe-core with the WCAG 2.0/2.1 A and AA rules. *Serious* and *critic
 | accessibility-035 | Registration with a digital ID: the "identity already registered" dialog and the e-mail step | 2 |
 | accessibility-036 | Reset password: the "enter code" page, also with the missing-address message | 2 |
 | accessibility-037 | Reset password: the confirm page reached from login with the address typed in | 2 |
+| accessibility-038 | Starting at a university service (SWAMID release check): the login page naming the service, registration completed with "Fortsätt till …", and "Logga in: Säkrare inloggningsmetod krävs". Launches the full Chromium build itself (SeamlessAccess) | 2 |
+| accessibility-039 | Reset password started at the service: the completed page and the login page after it (DEF-24: that login no longer names the service) | 3 |
 
 Not automated (manual review needed): 200% zoom and text spacing, screen-reader reading order and announcements beyond K2, meaningful alt texts and link texts, and the remaining WCAG criteria that tools cannot judge.
 

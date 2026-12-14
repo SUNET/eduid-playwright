@@ -497,6 +497,7 @@ Thirteen tests for UI paths that the coverage run showed unexercised (accessibil
 * **`swamid.spec.ts`, swamid-009–013**, all starting at SWAMID's release check: creating an account from the service's login page (009), resetting the password from it (010), and REFEDS MFA with Freja+ (011), eIDAS (012) and a passkey alone (013). Chromium, Firefox, WebKit and both phones: 17 passed (swamid-010 as an expected failure), swamid-013 skipped outside Chromium.
 * **New defect DEF-24:** after a password reset started at a service, the login ends on the eduID dashboard instead of the service. Registration started at the same page returns to the service.
 * **Observed:** an account created from a service is logged in when the user continues to the service (no password asked), unlike a registration started on eduID, which ends on the login page. The MFA step offers BankID, Freja+ and SverigeID to a Freja+-verified account, and only eIDAS to an eIDAS-verified one.
+* **Accessibility:** accessibility-038 scans eduID's login page for a service, the registration completed page with "Fortsätt till …" and the "Säkrare inloggningsmetod krävs" page (scanned for the first time); accessibility-039 the reset completed page and the login after it. No violations. The `a11y` project uses the headless shell, which SeamlessAccess does not support, so both tests launch the full Chromium build themselves.
 
 ### Playwright 1.66 (2026-12-13)
 
