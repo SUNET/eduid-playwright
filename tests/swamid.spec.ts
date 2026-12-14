@@ -1,10 +1,11 @@
 import { Page } from '@playwright/test';
-import { test, expect, App } from '../src/fixtures';
+import { test, expect, App, freshBrowserWithKey, verifyIdentityWithEidas } from '../src/fixtures';
 import { config } from '../src/config';
 import { texts } from '../src/i18n';
-import { Account } from '../src/helpers/testdata';
+import { addNinCookie, codes } from '../src/helpers/codes';
+import { Account, eidasPerson, randomPerson, uniqueEmail } from '../src/helpers/testdata';
 import { VirtualAuthenticator } from '../src/helpers/webauthn';
-import { errorNotification } from '../src/helpers/ui';
+import { chooseOtherAuthOption, enterSixDigitCode, errorNotification, fillStable } from '../src/helpers/ui';
 import { Attributes, ReleaseCheckPage } from '../src/pages/ReleaseCheckPage';
 
 /*
@@ -26,6 +27,8 @@ const IAP_LOW = 'https://refeds.org/assurance/IAP/low';
 const IAP_MEDIUM = 'https://refeds.org/assurance/IAP/medium';
 const PASSWORD_CONTEXT = 'urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport';
 const REFEDS_MFA = 'https://refeds.org/profile/mfa';
+/** The name eduID shows for release-check's main service (from its SAML metadata, so the same in both languages). */
+const SERVICE = 'SWAMID Entity Category Release Check';
 /** Attributes that identify the person (name, address, ID numbers): never for anonymous or pseudonymous services. */
 const PERSONAL = ['eduPersonPrincipalName', 'subject-id', 'mail', 'mailLocalAddress', 'displayName', 'cn', 'givenName', 'sn',
   'norEduPersonLegalName', 'norEduPersonNIN', 'personalIdentityNumber', 'schacDateOfBirth', 'eduPersonTargetedID'];
@@ -271,5 +274,123 @@ test.describe('What each kind of service may learn about the user (entity catego
     const outside = await releasedTo('cocov2-3');
     expect.soft(values(outside, 'eduPersonPrincipalName'), 'CoCo outside SWAMID: EPPN').toEqual([eppn]);
     for (const name of NIN) expect.soft(outside[name], `CoCo outside SWAMID: ${name}`).toBeUndefined();
+  });
+});
+
+test.describe('Starting at the service: create an account, reset the password', () => {
+  test('swamid-009 a new user creates an eduID from the login page of the service and is taken back to the service as the new account @mobile', async ({ page, app }) => {
+    const service = new ReleaseCheckPage(page);
+    await service.startAttributeLogin();
+    await service.chooseOrganisation();
+    await expect(app.login.submit).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('main').getByText(SERVICE), 'the login page names the service').toBeVisible();
+    await app.login.createAccount.click();
+
+    const person = randomPerson();
+    const email = uniqueEmail();
+    await app.register.submitNameAndEmail(person, email);
+    await app.register.solveCaptcha();
+    await app.register.acceptTerms.click();
+    await app.register.verifyEmailCode(email);
+    const password = await app.password.useSuggested();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.register.completedHeading);
+    await expect(app.register.finished, 'the completed page leads on to the service').toContainText(SERVICE);
+    await app.register.finished.click();
+
+    // The new account is logged in: no password is asked, only the notice that the service wants a verified identity.
+    expect(await loginThroughEduid(page, { ...person, email, password })).toEqual(['identity required']);
+    const released = await service.releasedAttributes();
+    expect(values(released, 'mail')).toEqual([email]);
+    expect.soft(values(released, 'eduPersonPrincipalName')).toHaveLength(1);
+    expect.soft(values(released, 'eduPersonAssurance')).not.toEqual(expect.arrayContaining([AL2]));
+  });
+
+  test('swamid-010 a user who forgot the password resets it from the login page of the service and is taken back to the service [known defect DEF-24] @mobile', async ({ page, app, account }) => {
+    test.fail(true, 'DEF-24: after a password reset started at a service, the login ends on the eduID dashboard instead of the service');
+    const service = new ReleaseCheckPage(page);
+    await service.startAttributeLogin();
+    await service.chooseOrganisation();
+    await expect(app.login.submit).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('main').getByText(SERVICE), 'the login page names the service').toBeVisible();
+    await app.login.forgotPassword.click();
+
+    await fillStable(app.resetPassword.emailInput, account.email);
+    await app.resetPassword.sendEmail.click();
+    await app.register.solveCaptcha();
+    await enterSixDigitCode(page, await codes.resetPassword(page.context(), account.eppn!));
+    const newPassword = await app.password.useSuggested();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.resetPassword.completedHeading);
+    await app.resetPassword.finished.click();
+
+    // The login that follows still belongs to the service, as it did before the reset.
+    await expect(app.login.password).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('main').getByText(SERVICE), 'the login page names the service').toBeVisible();
+    expect(await loginThroughEduid(page, { ...account, password: newPassword })).toEqual(['password', 'identity required']);
+    expect(values(await service.releasedAttributes(), 'mail')).toEqual([account.email]);
+  });
+});
+
+test.describe('A service that asks for MFA: the other second factors', () => {
+  test('swamid-011 a user with a verified Swedish identity and no key completes REFEDS MFA with Freja+ @security', async ({ page, verifiedAccount }) => {
+    await addNinCookie(page.context(), verifiedAccount.identityNumber);
+    const app = new App(page);
+    const service = new ReleaseCheckPage(page);
+    await service.startAuthnContextLogin('refeds-mfa');
+    await service.chooseOrganisation();
+    expect(await loginThroughEduid(page, verifiedAccount, { stopAt: 'MFA' })).toEqual(['password', 'MFA']);
+    await chooseOtherAuthOption(page, 'Freja+');
+    await app.refIdp.authenticateAs(verifiedAccount);
+
+    expect(await loginThroughEduid(page, verifiedAccount), 'nothing more is asked').toEqual([]);
+    const result = await service.authnTestResult();
+    expect.soft(values(result, 'AuthnContextClassRef status')).toEqual(['OK']);
+    expect.soft(values(result, 'AL2 status')).toEqual(['OK']);
+    expect((await service.received(1))['AuthnContext-Class']).toBe(REFEDS_MFA);
+  });
+
+  test('swamid-012 a user with a verified eIDAS identity and no key completes REFEDS MFA with eIDAS @security', async ({ page, app, loggedInAccount }) => {
+    const person = eidasPerson();
+    await verifyIdentityWithEidas(page, person);
+    await app.header.logout();
+
+    const service = new ReleaseCheckPage(page);
+    await service.startAuthnContextLogin('refeds-mfa');
+    await service.chooseOrganisation();
+    expect(await loginThroughEduid(page, loggedInAccount, { stopAt: 'MFA' })).toEqual(['password', 'MFA']);
+    await chooseOtherAuthOption(page, 'eIDAS');
+    await app.eidas.authenticateAs(person);
+
+    expect(await loginThroughEduid(page, loggedInAccount), 'nothing more is asked').toEqual([]);
+    expect.soft(values(await service.authnTestResult(), 'AuthnContextClassRef status')).toEqual(['OK']);
+    expect((await service.received(1))['AuthnContext-Class']).toBe(REFEDS_MFA);
+  });
+});
+
+test.describe('A service that asks for MFA: passkey (Chromium)', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'virtual authenticator needs Chromium');
+
+  test('swamid-013 a passkey alone, without username or password, gives the service REFEDS MFA @security', async ({ page, app, browser, loggedInAccount }) => {
+    const passkey = await VirtualAuthenticator.attach(page, 'internal');
+    await app.header.goTo('security');
+    await app.security.addThisDevice.click();
+    await app.security.addKey('swamid-passkey', { dialogAlreadyOpen: true });
+    await app.header.logout();
+
+    // Another computer with the same passkey, no remembered user. Without autofill support only the button logs in.
+    const other = await freshBrowserWithKey(browser, passkey, 'internal');
+    await other.page.addInitScript(() => {
+      PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(false);
+    });
+    const service = new ReleaseCheckPage(other.page);
+    await service.startAuthnContextLogin('refeds-mfa');
+    await service.chooseOrganisation();
+    await other.app.login.passkey.click({ timeout: 30_000 });
+    await expect(other.app.login.password).toBeHidden({ timeout: 30_000 });
+
+    // The account has no verified identity, so the service's notice is the only step.
+    expect(await loginThroughEduid(other.page, loggedInAccount)).toEqual(['identity required']);
+    expect.soft(values(await service.authnTestResult(), 'AuthnContextClassRef status')).toEqual(['OK']);
+    expect((await service.received(1))['AuthnContext-Class']).toBe(REFEDS_MFA);
+    await other.context.close();
   });
 });

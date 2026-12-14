@@ -1,11 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
-import { devices, Page, TestInfo } from '@playwright/test';
+import { devices, Page, PlaywrightWorkerArgs, TestInfo } from '@playwright/test';
 import { App, freshBrowser, freshBrowserWithKey, test, expect, verifyIdentityWithEidas } from '../src/fixtures';
 import { Section } from '../src/pages/Header';
 import { addNinCookie, codes } from '../src/helpers/codes';
 import { eidasPerson, randomPerson, uniqueEmail } from '../src/helpers/testdata';
 import { enterSixDigitCode, fillStable, setLanguage } from '../src/helpers/ui';
 import { VirtualAuthenticator } from '../src/helpers/webauthn';
+import { ReleaseCheckPage } from '../src/pages/ReleaseCheckPage';
 import { openOnDevice2, startOtherDeviceAnonymous, startOtherDeviceRemembered } from '../src/helpers/flows';
 import { texts } from '../src/i18n';
 
@@ -257,6 +258,64 @@ test.describe('WCAG 2.1 AA: every step of the flows', () => {
     await app.password.useCustom(`Pw-${Date.now()}-Strong!x9Q`);
     await expect(page).toHaveURL(/\/chpass\/success/);
     await step(page, testInfo, 'chpass-done');
+  });
+});
+
+test.describe('WCAG 2.1 AA: starting at a university service (SWAMID)', () => {
+  /**
+   * SWAMID's organisation picker (SeamlessAccess) needs the full Chromium build (see swamid.spec.ts). A describe
+   * group cannot change the channel, so these tests launch that build themselves, then go to eduID's login page
+   * for release-check ("eduID staging").
+   */
+  async function loginPageForService(playwright: PlaywrightWorkerArgs['playwright']) {
+    const fullChromium = await playwright.chromium.launch({ channel: 'chromium' });
+    const session = await freshBrowser(fullChromium);
+    const service = new ReleaseCheckPage(session.page);
+    await service.startAttributeLogin();
+    await service.chooseOrganisation();
+    await expect(session.app.login.submit).toBeVisible({ timeout: 30_000 });
+    return { ...session, close: () => fullChromium.close() };
+  }
+
+  test('accessibility-038 login page naming the service, registration completed with "continue to the service", and "verified identity required"', async ({ playwright }, testInfo) => {
+    const { page, app, close } = await loginPageForService(playwright);
+    try {
+      await step(page, testInfo, 'login@service');
+      await app.login.createAccount.click();
+      const email = uniqueEmail();
+      await app.register.submitNameAndEmail(randomPerson(), email);
+      await app.register.solveCaptcha();
+      await app.register.acceptTerms.click();
+      await app.register.verifyEmailCode(email);
+      await app.password.useSuggested();
+      await expect(app.register.finished).toBeVisible();
+      await step(page, testInfo, 'register-done@service');
+      await app.register.finished.click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.sv.login.identityRequiredHeading, { timeout: 30_000 });
+      await step(page, testInfo, 'login-identity-required');
+    } finally {
+      await close();
+    }
+  });
+
+  test('accessibility-039 reset password started at the service: completed page and the login page after it', async ({ playwright, account }, testInfo) => {
+    const { page, app, close } = await loginPageForService(playwright);
+    try {
+      await app.login.forgotPassword.click();
+      await fillStable(app.resetPassword.emailInput, account.email);
+      await app.resetPassword.sendEmail.click();
+      await app.register.solveCaptcha();
+      await enterSixDigitCode(page, await codes.resetPassword(page.context(), account.eppn!));
+      await app.password.useSuggested();
+      await expect(app.resetPassword.finished).toBeVisible();
+      await step(page, testInfo, 'reset-done@service');
+      await app.resetPassword.finished.click();
+      // DEF-24: this login no longer belongs to the service; it is scanned as it is today.
+      await expect(app.login.password).toBeVisible({ timeout: 30_000 });
+      await step(page, testInfo, 'login@after-reset');
+    } finally {
+      await close();
+    }
   });
 });
 

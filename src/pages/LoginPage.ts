@@ -13,6 +13,8 @@ export class LoginPage {
   get rememberMe() { return this.page.locator('#remember-me'); }
   get notYou() { return this.page.locator('#wrong-person-button'); }
   get mfaSecurityKey() { return this.page.locator('#mfa-security-key'); }
+  /** "Skapa eduID" in the header of the login page. */
+  get createAccount() { return this.page.locator('#register'); }
 
   constructor(private readonly page: Page) {}
 
