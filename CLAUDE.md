@@ -9,7 +9,7 @@ npm run lint                                   # tsc --noEmit + cspell on src/i1
 npx playwright test tests/<file>.spec.ts --project=chromium --reporter=list
 npx playwright test -g "reset-password-002" --project=chromium
 npm run test:smoke
-npm test                                       # full: all projects, ~31 min
+npm test                                       # full: all projects, ~55 min
 npm run test:coverage                          # Chromium projects + JS coverage of eduid-front → coverage/js-coverage.md
 ```
 
@@ -57,6 +57,7 @@ npm run test:coverage                          # Chromium projects + JS coverage
   * Where a test comes from in the Java suite (`TC_n`) is recorded in §6 and §8 of the specification, not in the title.
 * Tags: `@smoke` for release-blocking tests, `@security`, `@mobile` (also runs in the mobile project), `@mobile-only` (excluded from desktop).
 * When you add or change a test, update `docs/TEST_SPECIFICATION.md` (§5 table, §6/§7 traceability, and §8 for a moved test).
+* Keep `README.md` up to date in the same change: the test and spec-file counts and areas in the intro, the run time, the `firefox`/`webkit` selection, the project layout (new helpers and page objects), a section for a new external flow (like Freja+, eIDAS, SWAMID), the known-defects table (every `test.fail` with its DEF id), and troubleshooting for new failure modes. Count with `npx playwright test --list --project=chromium --project=a11y`, leaving out the git-ignored `*.local.spec.ts` files.
 * A product bug found by a test: write the test for the correct behaviour, add `test.fail(true, 'DEF-nn: …')`, put `[known defect DEF-nn]` in the title, and record the defect in `docs/TEST_PROTOCOL.md` §3.
 * Accessibility: known violations go into `KNOWN_ISSUES` in `tests/accessibility.spec.ts`, keyed `page:rule:target`, with a DEF id. Never add a whole rule id. `*` as page is only for shared components (the notification banner). Scan names are `page` or `page@variant` (`@en`, `@dark`, `@mobile`, `@error`); known issues match the page part. A new page, step or dialog in the app needs a scan; use `step()` (soft) inside flows.
 

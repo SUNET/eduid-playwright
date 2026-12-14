@@ -3,9 +3,9 @@
 Automated browser tests for the eduID web application on **dev.eduid.se**, written in TypeScript with [Playwright](https://playwright.dev).
 This suite replaces the Selenium/Java suite in [SUNET/eduid-automated-tests](https://github.com/SUNET/eduid-automated-tests), area by area.
 
-* 259 tests in 19 spec files, run on desktop Chrome, Firefox and Safari (WebKit) and on two phones (Pixel 7/Chromium, iPhone 14/WebKit): functional (including identity verification with Freja+ and eIDAS), Swedish/English UI, WCAG 2.1 AA (axe), security including brute-force limits, backend API (session, CSRF, CORS), ORCID and ESI linking, redirects and output escaping, mobile
+* 288 tests in 20 spec files, run on desktop Chrome, Firefox and Safari (WebKit) and on two phones (Pixel 7/Chromium, iPhone 14/WebKit): functional (including identity verification with Freja+ and eIDAS), logins started at a university service in the SWAMID federation, Swedish/English UI, WCAG 2.1 AA (axe), security including brute-force limits, backend API (session, CSRF, CORS), ORCID and ESI linking, redirects and output escaping, browser support notice, mobile
 * Every test creates its own account, so there are no shared passwords, no fixed run order and tests run in parallel
-* About 31 minutes for the full suite (all six projects) with 4 workers
+* About 55 minutes for the full suite (all six projects, about 750 test runs) with 4 workers
 
 | Document | Content |
 |---|---|
@@ -65,7 +65,7 @@ Projects (`playwright.config.ts`):
 | Project | What | Device |
 |---|---|---|
 | `chromium` | All functional tests | Desktop Chrome, 1280×900, `sv-SE` |
-| `firefox` | `@smoke` plus all tests in start-page, login, registration, reset-password, account, dashboard, identity, help, other-device, freja and eidas (not `@slow`; tests that need the virtual authenticator skip themselves) | Desktop Firefox, 1280×900 |
+| `firefox` | `@smoke` plus all tests in start-page, login, registration, reset-password, account, dashboard, identity, help, other-device, freja, eidas, linking and swamid (not `@slow`; tests that need the virtual authenticator skip themselves) | Desktop Firefox, 1280×900 |
 | `webkit` | Same selection as `firefox` | Desktop Safari (WebKit), 1280×900 |
 | `mobile` | Tests tagged `@mobile` and `@smoke` | Pixel 7 emulation (Chromium) |
 | `mobile-safari` | Tests tagged `@mobile` and `@smoke` | iPhone 14 emulation (WebKit) |
@@ -102,11 +102,12 @@ eduid-playwright/
 │   ├── i18n.ts               expected UI texts, sv + en
 │   ├── helpers/
 │   │   ├── codes.ts          magic/nin cookies, get-code endpoints (polling)
+│   │   ├── flows.ts          multi-step flows shared by specs (login with another device, …)
 │   │   ├── jsCoverage.ts     COVERAGE=1: V8 coverage of the app bundle per worker
 │   │   ├── testdata.ts       unique e-mails, random names and test personal-ID numbers
 │   │   ├── ui.ts             fillStable, enterSixDigitCode, setLanguage, errorNotification
 │   │   └── webauthn.ts       CDP virtual authenticator (security key / passkey)
-│   └── pages/                page objects (Start, Login, Register, PasswordForm, Header, Profile pages, RefIdp, Eidas)
+│   └── pages/                page objects (Start, Login, Register, PasswordForm, Header, Profile pages, OtherDevice, RefIdp, Eidas, ReleaseCheck)
 ├── tests/                    *.spec.ts, one file per functional area
 ├── scripts/js-coverage.mjs   coverage/raw → line coverage per eduid-front source file
 ├── test-data/                names and Skatteverket test personal-ID numbers (from the Java suite)
@@ -132,6 +133,10 @@ With the magic cookie, dev sends Freja+ to the Sweden Connect reference IdP inst
 
 eIDAS goes through the Sweden Connect country selection to test country XA, where the test chooses one of the IdP's fixed test persons and the level of assurance (`EidasPage`). An eIDAS identity can be on only one account at a time, so `eidasPerson()` reserves one person per parallel slot; 9 persons are available, so **do not run the eIDAS tests with more than 9 workers**. `verifyIdentityWithEidas(page, eidasPerson())` does the whole verification.
 
+### SWAMID (university services)
+
+`swamid.spec.ts` starts where most users start: at a university service. SWAMID's release check (`release-check.qa.swamid.se`, QA federation) plays the SAML service; the test picks "eduID staging" (dev.eduid.se) in SWAMID's discovery service (SeamlessAccess) with `ReleaseCheckPage.chooseOrganisation()`, logs in, registers or resets the password at eduID, and then reads what the service received: identity, assurance level, MFA and released attributes. SeamlessAccess does not work in Playwright's headless Chromium shell, so the file runs Chromium as the full browser (`channel: 'chromium'`, installed by `npx playwright install chromium`); swamid-013 (passkey) needs the virtual authenticator and runs on Chromium only.
+
 ## Known product defects
 
 Defects are written as `test.fail()` tests. They pass while the defect exists and turn red ("expected to fail, but passed") once it is fixed. Then remove the `test.fail(...)` line.
@@ -140,6 +145,7 @@ Defects are written as `test.fail()` tests. They pass while the defect exists an
 |---|---|---|
 | DEF-01 | login-007 | A username with a trailing or leading space is rejected |
 | DEF-03 | registration-009 | A second registration in the same session shows no form fields |
+| DEF-04 | login-014, login-016 | A rejected conditional passkey request is shown as an error banner on the login page (reopened) |
 | DEF-07 | eidas-006 | The remove button of a verified eIDAS identity has no accessible name |
 | DEF-08 | other-device-007 | Cancel on device 1 does not stop a login with another device once device 2 has logged in |
 | DEF-10 | accessibility-029, accessibility-032 | Dialogs are not modal: no focus handling, Escape does not close them |
@@ -147,6 +153,12 @@ Defects are written as `test.fail()` tests. They pass while the defect exists an
 | DEF-15 | brute-force-007 | A locked login (after about 50 wrong passwords) is not lifted by a password reset |
 | DEF-16 | accessibility-033 | The page language (`<html lang>`) does not follow the language switch |
 | DEF-17 | help-006 | Two help topics share the same `id` |
+| DEF-19 | mobile-016 | A long IPv6 address on the other-device confirmation page widens the page on a phone |
+| DEF-20 | registration-016 | After "Avbryt" at the e-mail code, "Visa formulär" shows no name/e-mail fields |
+| DEF-21 | api-009 | `POST personal-data/user/name` with `legal_name` answers HTTP 500 |
+| DEF-22 | identity-009 | Removing every chosen given name sends the previously chosen display name again |
+| DEF-23 | web-security-007 | No eduID host sends a `Referrer-Policy` header |
+| DEF-24 | swamid-010 | A password reset started at a service ends on the eduID dashboard instead of the service ([eduid-front#2560](https://github.com/SUNET/eduid-front/issues/2560)) |
 
 The full list, including accessibility and observations, is in [docs/TEST_PROTOCOL.md](docs/TEST_PROTOCOL.md).
 
@@ -187,3 +199,4 @@ With `CI=true` the suite uses 2 workers, 1 retry (retried tests are reported as 
 | `eIDAS tests support at most 9 parallel workers` | Lower `--workers`; see the eIDAS section above |
 | eIDAS tests time out on `con.sandbox.swedenconnect.se` or `cef20hub.eidastest.se` | The external eIDAS test services are slow or down. Check them in a browser |
 | Freja tests time out on `ref-idp.sandbox.swedenconnect.se` | The external reference IdP is slow or down. Check it in a browser; the rest of the suite does not depend on it |
+| SWAMID tests time out in `chooseOrganisation()` ("eduID staging" never appears) | SWAMID's QA discovery service (SeamlessAccess) is unstable at times. Rerun a few minutes later with `--last-failed` |
