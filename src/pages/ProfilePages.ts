@@ -106,7 +106,7 @@ export class IdentityPage {
   get worldOption() { return this.page.locator('#world-button'); }
   get worldProceed() { return this.page.locator('#world button.primary'); }
   /** First of the ways to verify an identity; only offered while the account has no verified identity. */
-  get verifyOptions() { return this.page.locator('#swedish-button'); }
+  get verifyOptions() { return this.swedishOption; }
   /** The verified national ID (masked) with its "show" and "remove" buttons. */
   get verifiedNin() { return this.page.locator('figure', { has: this.page.locator('#remove-identity-nin') }); }
   get showVerifiedNin() { return this.verifiedNin.locator('#show-hide-button'); }
@@ -128,7 +128,7 @@ export class IdentityPage {
 
   /** Opens Swedish ID → Freja+ and accepts the info dialog; the browser then goes to the reference IdP. */
   async startFrejaVerification(): Promise<void> {
-    await this.page.locator('#swedish-button').click();
+    await this.swedishOption.click();
     await this.frejaOption.click();
     await this.frejaProceed.click();
     await this.frejaInfoAccept.click();

@@ -48,8 +48,9 @@ test.describe('Reset password', () => {
     await app.login.loginToDashboard(account.email, newPassword);
   });
 
-  test('reset-password-003 a wrong reset code is rejected and does not reveal the password form', async ({ page, app, sharedAccount }) => {
-    await startReset(page, app, sharedAccount.email);
+  test('reset-password-003 a wrong reset code is rejected and does not reveal the password form', async ({ page, app, account }) => {
+    // A started reset and a wrong code change the account's state, so not sharedAccount (reset-password-010 relies on it).
+    await startReset(page, app, account.email);
     await enterSixDigitCode(page, '000000');
     await expect(page.getByText(texts.sv.errors.resetCodeFailed)).toBeVisible();
     await expect(app.password.suggestedRadio).toHaveCount(0);
