@@ -4,7 +4,7 @@ import { Lang, texts } from '../src/i18n';
 import { setLanguage } from '../src/helpers/ui';
 
 /** Main topics: the <details> that are not inside another one. */
-const mainTopics = (page: Page) => page.locator('xpath=//main//details[not(ancestor::details)]');
+const mainTopics = (page: Page) => page.locator('main').locator('xpath=.//details[not(ancestor::details)]');
 const subTopics = (page: Page) => page.locator('main details details');
 const summaryOf = (topic: ReturnType<typeof mainTopics>) => topic.locator('xpath=./summary');
 

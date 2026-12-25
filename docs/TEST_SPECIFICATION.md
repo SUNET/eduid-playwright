@@ -188,7 +188,7 @@ Columns: **ID** (`<spec file>-nnn`, numbered in the order of the spec file; §6 
 |---|---|---|---|---|
 | reset-password-001 (sv/en) | Reset start page | 2 | Login → Forgot | Heading, placeholder, Send e-mail button |
 | reset-password-002 | Reset without extra security | 1 | E-mail → CAPTCHA → code → suggested password → done | Old password rejected, new password works |
-| reset-password-003 | Wrong reset code | 1 | Code `000000` | "Det gick inte att fortsätta återställningen…"; no password form |
+| reset-password-003 | Wrong reset code | 1 | Own account (`account`); code `000000` | "Det gick inte att fortsätta återställningen…"; no password form |
 | reset-password-004 | Cancel reset | 3 | Cancel | Back on the login page |
 | reset-password-005 | Unknown e-mail | 2 | Non-existent e-mail | Neutral message, no "hittades inte" (OBS-02 fixed: does not reveal whether an account exists) |
 | reset-password-006 | Back-doors closed | 1 | Call all 4 `get-code` endpoints without the cookie | No 2xx response and no code |
@@ -480,7 +480,7 @@ Not covered: BankID, SverigeID and Freja eID as the second factor (no test IdP),
 | Java TC | Playwright | Note |
 |---|---|---|
 | TC_1 | account-001, dashboard-001–dashboard-003, identity-001, login-001, login-004, start-page-001, start-page-002 | Split into independent tests; menu checks fixed for the new routes |
-| TC_2, TC_4, TC_6, TC_9, TC_10, TC_12, TC_18–TC_23, TC_26, TC_32, TC_33, TC_36–TC_39, TC_48, TC_60–TC_65, TC_66–TC_68, TC_70–TC_76, TC_99 | account-002, account-004, account-005, account-007, account-009–account-015, help-001, login-002, login-005, login-010–login-013, other-device-001–other-device-003, other-device-005–other-device-014, registration-004, registration-006–registration-008, reset-password-002, reset-password-005 | Ported; each runs on its own fresh account |
+| TC_2, TC_4, TC_6, TC_9, TC_10, TC_12, TC_18–TC_23, TC_26, TC_32, TC_33, TC_36–TC_39, TC_48, TC_60–TC_65, TC_66–TC_68, TC_70–TC_76, TC_99 | account-002, account-004, account-005, account-007, account-009–account-015, help-001, login-002, login-005, login-010–login-013, other-device-001–other-device-003, other-device-005–other-device-014, registration-004, registration-006–registration-008, reset-password-002, reset-password-005 | Ported; each runs on its own fresh account, except login-002, which only reads and uses the worker's shared account |
 | TC_3 | registration-003 (+ deletion in account-015) | |
 | TC_7 | account-008 | Gmail IMAP replaced by the `get-code` endpoint |
 | TC_14 | account-003 | The Java check never ran: `addNewEmail()` tests `!x.contains("")`, which is always false |

@@ -1,5 +1,5 @@
 import { expect, Locator, Page, Request } from '@playwright/test';
-import { currentLanguage } from '../helpers/ui';
+import { currentLanguage, eitherLanguage } from '../helpers/ui';
 import { Lang } from '../i18n';
 
 export type Section = 'start' | 'identity' | 'security' | 'account';
@@ -22,10 +22,10 @@ export class Header {
    */
   async goTo(section: Section): Promise<void> {
     const titles: Record<Section, RegExp> = {
-      start: /^Start \|/,
-      identity: /^(Identitet|Identity) \|/,
-      security: /^(Säkerhet|Security) \|/,
-      account: /^(Konto|Account) \|/,
+      start: eitherLanguage((t) => t.titles.dashboard),
+      identity: eitherLanguage((t) => t.titles.identity),
+      security: eitherLanguage((t) => t.titles.security),
+      account: eitherLanguage((t) => t.titles.account),
     };
     // The first time an account without a stored language opens the Account page, the page saves the
     // current language by itself (POST …/user/language, sent twice). Until then neither language radio
