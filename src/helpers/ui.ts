@@ -36,6 +36,11 @@ export async function enterSixDigitCode(page: Page, code: string): Promise<void>
   }
 }
 
+/** Matches the Swedish or the English text exactly, e.g. for a page title that may be in either language. */
+export function eitherLanguage(pick: (t: (typeof texts)[Lang]) => string, flags = ''): RegExp {
+  return new RegExp(`^(${escapeRegExp(pick(texts.sv))}|${escapeRegExp(pick(texts.en))})$`, flags);
+}
+
 export async function currentLanguage(page: Page): Promise<Lang> {
   const label = (await page.locator('#language-selector button').innerText()).trim();
   return label === texts.sv.otherLanguageButton ? 'sv' : 'en';
@@ -91,6 +96,6 @@ export function errorNotification(page: Page): Locator {
   return page.getByRole('alert').filter({ hasNotText: passkeyBanner });
 }
 
-function escapeRegExp(text: string): string {
+export function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

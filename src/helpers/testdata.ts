@@ -88,8 +88,8 @@ const eidasPersons: EidasPerson[] = [
   { id: '01af7584-b385-11ed-aeb7', givenName: 'Nina', surName: 'Greger', birthDate: '1973-09-06' },
 ];
 // Kept out of the Freja pool so a Freja test never touches an identity an eIDAS test is using.
-const eidasNumbers = new Set(['193911137077', '197705232382', '192011189228', '194401832391', '198502044087',
-  '200604252387', '197908252385', '197103063967', '191704109279']);
+// 194401832391 (a coordination number) has been kept out since the first version, although no eIDAS person uses it.
+const eidasNumbers = new Set([...eidasPersons.map((p) => p.id), '194401832391']);
 
 /** The eIDAS person reserved for this parallel slot. */
 export function eidasPerson(): EidasPerson {

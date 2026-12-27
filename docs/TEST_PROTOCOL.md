@@ -499,6 +499,14 @@ Thirteen tests for UI paths that the coverage run showed unexercised (accessibil
 * **Observed:** an account created from a service is logged in when the user continues to the service (no password asked), unlike a registration started on eduID, which ends on the login page. The MFA step offers BankID, Freja+ and SverigeID to a Freja+-verified account, and only eIDAS to an eIDAS-verified one.
 * **Accessibility:** accessibility-038 scans eduID's login page for a service, the registration completed page with "Fortsätt till …" and the "Säkrare inloggningsmetod krävs" page (scanned for the first time); accessibility-039 the reset completed page and the login after it. No violations. The `a11y` project uses the headless shell, which SeamlessAccess does not support, so both tests launch the full Chromium build themselves.
 
+### Fixed on 2026-12-25 (audit of the test code)
+
+* **reset-password-003 changed the shared account:** it started a password reset on `sharedAccount` and typed a wrong code, while reset-password-010 relies on the shared account having no reset in progress, so the result depended on the order within a worker. It now uses its own `account`.
+* **identity-007 could pass without trying the swap:** the login at the reference IdP as person B was wrapped in `.catch()`, followed by a `networkidle` wait, so a broken IdP login still ended green. The login is no longer caught, and the test records in an annotation whether dev refused to start the second proofing or the IdP authenticated B. Run on 2026-12-25: the IdP authenticated B, and A's number and names stayed (passed).
+* **Texts in page objects:** `Header.goTo()` (page titles) and the "Visa formulär" toggles of `RegisterPage` and `PasswordForm` now take their texts from `src/i18n.ts` (new helper `eitherLanguage()` in `helpers/ui.ts`).
+* **Smaller clean-ups:** help.spec's main-topic locator uses an XPath relative to `<main>` instead of one from the document root; `eidasNumbers` is derived from `eidasPersons`; `IdentityPage` no longer repeats `#swedish-button`.
+* **Unrelated, seen while verifying:** help-003 failed once because `https://orcid.org/` answered HTTP 403 to the automated request (an external site, not eduID).
+
 ### Playwright 1.66 (2026-12-13)
 
 * **Why:** the Firefox of Playwright 1.59 (build 1511) did not start on macOS 27: it hung after `sandbox_extension_issue_file_to_process failed`, also after a reinstall. Playwright 1.66 ships Firefox 162, which starts.
