@@ -199,4 +199,4 @@ With `CI=true` the suite uses 2 workers, 1 retry (retried tests are reported as 
 | `eIDAS tests support at most 9 parallel workers` | Lower `--workers`; see the eIDAS section above |
 | eIDAS tests time out on `con.sandbox.swedenconnect.se` or `cef20hub.eidastest.se` | The external eIDAS test services are slow or down. Check them in a browser |
 | Freja tests time out on `ref-idp.sandbox.swedenconnect.se` | The external reference IdP is slow or down. Check it in a browser; the rest of the suite does not depend on it |
-| SWAMID tests time out in `chooseOrganisation()` ("eduID staging" never appears) | SWAMID's QA discovery service (SeamlessAccess) is unstable at times. Rerun a few minutes later with `--last-failed` |
+| SWAMID tests time out in `chooseOrganisation()` ("eduID staging" never appears) | SWAMID's QA discovery service (SeamlessAccess) is unstable at times, and its page sometimes freezes for minutes right after opening (OBS-36). Rerun a few minutes later with `--last-failed`. If every SWAMID test fails, look at the page snapshot: the picker follows the browser language, and a changed label breaks `ReleaseCheckPage.organisationSearch` |

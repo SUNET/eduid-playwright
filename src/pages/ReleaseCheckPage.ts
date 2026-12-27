@@ -19,8 +19,11 @@ export type Attributes = Record<string, string[]>;
  */
 export class ReleaseCheckPage {
   get loginButton() { return this.page.getByRole('button', { name: /Logga in och visa attributen|Login and show attributes/ }); }
-  /** Discovery service: the search box of "Hitta din organisation". */
-  get organisationSearch() { return this.page.getByRole('textbox', { name: /Find your institution/ }); }
+  /**
+   * Discovery service: the search box of "Hitta din organisation". SeamlessAccess follows the browser language
+   * (Swedish since December 2026); the organisation entries below stay "Select …" in both languages.
+   */
+  get organisationSearch() { return this.page.getByRole('textbox', { name: /Hitta din organisation|Find your institution/ }); }
   /** Discovery service: the organisation in the search results or in "Nyligen använda" (recently used). */
   get organisation() { return this.page.getByRole('listitem', { name: `Select ${config.swamidOrganisation}` }); }
   /** Discovery service: leaves "Nyligen använda" for the search. */
