@@ -1,5 +1,5 @@
 import { expect, Page } from '@playwright/test';
-import { fillStable } from '../helpers/ui';
+import { eitherLanguage, fillStable } from '../helpers/ui';
 
 /**
  * The "suggested / custom password" form. The same component is used in
@@ -21,7 +21,7 @@ export class PasswordForm {
   /** Registration hides the password form behind a "show form" toggle. */
   async expandIfCollapsed(): Promise<void> {
     await expect(this.suggestedRadio.or(this.showForm).first()).toBeVisible({ timeout: 20_000 });
-    if ((await this.showForm.isVisible()) && /visa formulär|show form/i.test(await this.showForm.innerText())) {
+    if ((await this.showForm.isVisible()) && eitherLanguage((t) => t.register.showForm, 'i').test((await this.showForm.innerText()).trim())) {
       await this.showForm.click();
     }
     await expect(this.suggestedRadio).toBeVisible();

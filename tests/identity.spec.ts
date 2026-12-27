@@ -204,12 +204,17 @@ test.describe('Re-proofing a verified identity', () => {
       data: { method: 'freja', frontend_action: 'verifyIdentity', csrf_token: before.csrf_token },
     })).json();
     const location = start.payload?.location as string | undefined;
-    if (location) {
-      // The IdP may well authenticate B; the point is that the backend must not apply B to this account.
+    // Record which path ran, so a pass says whether the backend refused to start or rejected B's answer.
+    if (!location) {
+      test.info().annotations.push({ type: 'path', description: `verify-identity refused to start: ${JSON.stringify(start.payload)}` });
+    } else {
+      // The IdP authenticates B; the point is that the backend must not apply B to this account.
       await addNinCookie(page.context(), b.identityNumber);
       await page.goto(location);
-      await app.refIdp.authenticateAs(b).catch(() => undefined);
-      await page.waitForLoadState('networkidle').catch(() => undefined);
+      // Not caught: if the IdP login breaks, the attack was never carried out and the test must not pass.
+      // authenticateAs returns once the browser is back on eduID, i.e. after the backend has handled B's answer.
+      await app.refIdp.authenticateAs(b);
+      test.info().annotations.push({ type: 'path', description: 'reference IdP authenticated person B; backend answer checked below' });
     }
 
     // The account still describes person A only: B's number and names did not replace A's.

@@ -105,7 +105,7 @@ eduid-playwright/
 │   │   ├── flows.ts          multi-step flows shared by specs (login with another device, …)
 │   │   ├── jsCoverage.ts     COVERAGE=1: V8 coverage of the app bundle per worker
 │   │   ├── testdata.ts       unique e-mails, random names and test personal-ID numbers
-│   │   ├── ui.ts             fillStable, enterSixDigitCode, setLanguage, errorNotification
+│   │   ├── ui.ts             fillStable, enterSixDigitCode, setLanguage, errorNotification, eitherLanguage
 │   │   └── webauthn.ts       CDP virtual authenticator (security key / passkey)
 │   └── pages/                page objects (Start, Login, Register, PasswordForm, Header, Profile pages, OtherDevice, RefIdp, Eidas, ReleaseCheck)
 ├── tests/                    *.spec.ts, one file per functional area

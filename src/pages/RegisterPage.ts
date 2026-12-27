@@ -1,7 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import { codes } from '../helpers/codes';
 import { Account, Person, randomPerson, uniqueEmail } from '../helpers/testdata';
-import { enterSixDigitCode, fillStable } from '../helpers/ui';
+import { eitherLanguage, enterSixDigitCode, fillStable } from '../helpers/ui';
 import { PasswordForm } from './PasswordForm';
 import { StartPage } from './StartPage';
 
@@ -52,7 +52,7 @@ export class RegisterPage {
   /** The toggle remembers its state within a session, so decide from its label, not from field visibility. */
   async showNameAndEmailForm(): Promise<void> {
     await expect(this.expandForm).toBeVisible();
-    if (/visa formulär|show form/i.test(await this.expandForm.innerText())) {
+    if (eitherLanguage((t) => t.register.showForm, 'i').test((await this.expandForm.innerText()).trim())) {
       await this.expandForm.click();
     }
     await expect(this.givenName).toBeVisible();
